@@ -40,8 +40,8 @@ tests/<기능 폴더>/ 기능 폴더와 같은 구조의 테스트
 py -3.14 -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-dev.txt
 .venv/Scripts/python -m pytest -v -m "not integration"
-.venv/Scripts/python -m pytest -v -m integration      (실제 외부 서비스. AI 비용이 들면 장부 먼저)
-node --test "tests/web/js/*.test.mjs"                  (Node v24는 폴더 형식이 안 돼 이 형식)
+.venv/Scripts/python -m pytest -v -m integration   # 실제 외부 서비스. AI 비용이 들면 장부 먼저
+node --test "tests/web/js/*.test.mjs"               # Node v24는 폴더 형식이 안 돼 이 형식
 ```
 
 Vercel 진입점은 루트 `index.py`(자동 감지), 파이썬 버전은 `.python-version`, 실행 의존성은 `requirements.txt`, 테스트 도구는 `requirements-dev.txt`, pytest 설정은 `pytest.ini`(결정기록 013). `pyproject.toml`을 만들지 않는다 — 있으면 Vercel이 `requirements.txt` 대신 그 파일로 의존성을 설치한다.
