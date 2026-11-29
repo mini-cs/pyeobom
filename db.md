@@ -47,6 +47,7 @@
 - `service_role`에는 이 파일에서 따로 권한을 주거나 빼지 않았다(지금 쓰는 곳 없음, Task 7·8에서 필요하면 그때 정함)
   - (덧붙임 2026-11-28) 깨우기(Task 11 ③)가 서버 키로 이 표를 1줄 읽으므로 `service_role`에 `SELECT`만 준다(`supabase/schema.sql`). 아래 "Supabase 깨우기" 절
 - 운영 DB 조회(2026-11-25, 채팅 Claude가 읽기만): `service_role`은 이 표에 `REFERENCES`·`TRIGGER`·`TRUNCATE`만 있고 `SELECT`·`UPDATE`가 없다(Supabase 기본값으로 보임). Task 7·8에서 서버가 이 표를 읽거나 고치게 되면 그때 권한을 준다
+  - (덧붙임 2026-11-29) Task 7·8은 이 표 권한 없이 끝남(알림은 웹훅 본문·관리 API만, 개발일지 2026-11-25). 2026-11-28 깨우기에 SELECT만 줌(PR #111)
 - identity 열의 시퀀스 권한은 주지 않았고, 넣기 테스트가 통과해 필요 없음을 확인했다
 
 ### RLS 정책
@@ -107,6 +108,8 @@ RLS를 켰다. 정책은 둘뿐이다.
 
 - `test_user_sees_only_own_requests`, `test_user_cannot_update_or_delete`, `test_insert_with_status_added_is_rejected`, `test_duplicate_model_key_is_rejected`(409·`23505`), `test_sixth_request_in_24h_is_rejected`(400·`P0001`), `test_model_key_matches_cases_live`, `test_insert_for_other_user_is_rejected`(403·`42501`), `test_anon_cannot_read_requests`(401·`42501`)
 
+tests/e2e/test_request_flow_live.py(integration, 운영 주소, 실제 메일 코드로 두 계정 로그인 — 요청이 그 계정의 "내 요청"에만 보이고 다른 계정에는 안 보임, 2026-11-27 통과, PR #107)와 tests/wake/test_wake_live.py(integration, 서버 키로 요청 표 1줄 읽기, 2026-11-28 통과, PR #111)도 실제 Supabase로 확인한다.
+
 ## Supabase 보안 점검 경고와 판단 (2026-11-25)
 
 | 경고 | 판단 |
@@ -138,6 +141,7 @@ RLS를 켰다. 정책은 둘뿐이다.
 - Resend 무료: 하루 100통(UTC 기준 하루, 보낸 메일과 받은 메일을 합산, SMTP도 같은 한도). 넘으면 429이고 다시 보내 주지 않는다.
 - Supabase 사용자 지정 SMTP: 기본 시간당 30통.
 - 로그인 코드 메일(Supabase → Resend SMTP), 알림 메일(Resend API), Task 11의 받기 확인이 같은 100통을 나눠 쓴다 → Task 11 계획 때 다시 본다.
+  - (덧붙임 2026-11-29) Task 11 실제 흐름 테스트는 한 번 돌릴 때 Resend 약 5통(설계 docs/superpowers/specs/2026-11-27-live-flow-test-design.md 8번)
 
 ## Supabase 깨우기 (Task 11 ③)
 
@@ -146,12 +150,13 @@ RLS를 켰다. 정책은 둘뿐이다.
 | 항목 | 값 |
 |---|---|
 | 주소 | GET https://pyeobom.help/api/wake (`app/wake/`) |
-| Cron(UTC, `vercel.json`) | `23 1 * * *`, `23 9 * * *`, `23 17 * * *` (Hobby는 작업마다 하루 1번, 정한 시각의 한 시간 안 어느 때) |
+| Cron(UTC, `vercel.json`) | `23 1 * * *`, `23 9 * * *`, `23 17 * * *` (Hobby는 작업마다 하루 1번, 정한 시각의 한 시간 안 어느 때) (Vercel 문서 표는 ±59분, 예시는 정각부터 1시간으로도 읽힘 — 개발일지 2026-11-29) |
 | 인증 | `Authorization: Bearer <CRON_SECRET>` (Vercel Cron이 보냄. 값은 Vercel Production에만, 여기에 적지 않음. 서버는 앞뒤 빈칸을 떼고 비교) |
 | 읽기 | `GET /rest/v1/model_requests?select=id&limit=1`, 머리글 `apikey`에 비밀 키만, 시간 제한 10초. 결과는 버림(표 내용은 바꾸지 않음) |
-| 필요한 권한 | `grant select on table public.model_requests to service_role` (`supabase/schema.sql`). 새 표를 자동으로 열지 않는 프로젝트라 서버 키에도 읽기 권한이 없다. 없으면 Supabase가 403(`permission denied for table model_requests`)을 돌려주고 `/api/wake`는 502 `rest_403`(2026-11-28 병합 뒤 확인) |
+| 필요한 권한 | `grant select on table public.model_requests to service_role` (`supabase/schema.sql`). 새 표를 자동으로 열지 않는 프로젝트라 서버 키에도 읽기 권한이 없다. 없으면 Supabase가 403(`permission denied for table model_requests`)을 돌려주고 `/api/wake`는 502 `rest_403`(2026-11-28 병합 뒤 확인) 운영에는 2026-11-28에 이 한 줄만 SQL 편집기에서 따로 실행함(schema.sql은 다시 실행하면 create에서 멈춤). |
 
 - 응답: 200 `{"ok": true}`. 401: 머리글이 없거나 틀림, 또는 서버에 `CRON_SECRET`이 없음(Supabase를 부르지 않음). 502: `reason`이 `not_configured`·`rest_<상태숫자>`·`<httpx 예외 이름>`.
 - 로그: `wake: result=ok` / `wake: result=unauthorized` / `wake 실패: reason=…`(키·주소·응답 본문 없음).
 - Neon·Vercel은 깨우지 않는다(2차 계획 덧붙임 G).
 - 한계: 하루 3번 1줄 읽기가 Supabase의 "충분한 활동"에 드는지는 기준이 공개되지 않아 확인할 수 없다(멈추기 약 일주일 전 경고 메일이 오면 횟수를 늘린다). Vercel Cron은 최선 노력이라 가끔 빠질 수 있고, 실패해도 다시 하지 않으며, legacy라 나중에 Schedules로 옮겨야 할 수 있다. `CRON_SECRET`은 배포가 만들어질 때의 값을 쓴다(넣은 뒤 다시 배포해야 반영).
+- 확인(2026-11-29, 채팅 Claude가 Supabase 입구 로그를 읽기만): 한국 시각 11/29 예약 3개 모두 200, 예약보다 15~57분 늦음(23 17 작업은 정해 둔 확인 구간 밖이라 명시적 예외). 11/28 첫 정기 실행(한국 18:23)은 로그에 없음, 원인 확인 못 함(개발일지 2026-11-28·11-29)
