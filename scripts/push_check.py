@@ -8,8 +8,10 @@ diff는 덩이 안의 더한 줄만, 앞 "+" 하나를 떼고 센다. 출력은 
 
 걸렸을 때 승인 순서:
   걸림 → 멈추고 개수를 사용자에게 보고 → 사용자 승인(가짜 값일 때만)
-  → `python scripts/push_check.py --diff origin/main --print-hashes`로 해시를 구해
+  → 승인받은 가짜 값을 하나씩 직접 해시로 구해(python -c 로 hashlib.sha256)
+    `python scripts/push_check.py --diff origin/main --print-hashes` 출력에 있는지 맞춰 본 뒤
     같은 브랜치에서 scripts/push_check_allow.tsv에 더하는 커밋 → push
+    (출력된 해시를 한꺼번에 모두 더하지 않는다: 진짜 값이 섞여 있으면 함께 승인된다)
 """
 
 import argparse
@@ -28,7 +30,8 @@ CATEGORIES = ("env_files", "keys", "uuids", "mails", "urls")
 
 KEY_RE = re.compile(r"(?<![A-Za-z0-9])(sb_secret_|sb_publishable_|eyJ|re_)[A-Za-z0-9]")
 KEY_RUN_RE = re.compile(r"[A-Za-z0-9_-]+")
-UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
+# re.ASCII: 유니코드 \b는 한글도 낱말 글자로 봐 "아이디<uuid>가" 같은 모양을 놓친다
+UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", re.ASCII)
 MAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
 URL_RE = re.compile(
     r"notion\.(so|site|com)|docs\.google\.com/(forms|spreadsheets|document)|forms\.gle|drive\.google\.com",
@@ -78,7 +81,9 @@ def find_hits_in_text(text: str) -> list[Hit]:
 
 def find_hits_in_diff(diff_text: str) -> list[Hit]:
     hits, in_hunk = [], False
-    for line in diff_text.splitlines():
+    # splitlines()는   같은 글자에서도 끊어 더한 줄 뒷부분을 놓치므로 줄바꿈으로만 나눈다
+    for raw in diff_text.split("\n"):
+        line = raw.removesuffix("\r")
         if line.startswith("diff --git "):
             in_hunk = False
         elif line.startswith("@@"):
@@ -158,6 +163,13 @@ def diff_hits(base: str, head: str = "HEAD", repo: Path | None = None) -> list[H
     return env_file_hits([p for p in names.split("\0") if p]) + find_hits_in_diff(content)
 
 
+def _decode_text(data: bytes) -> str:
+    # UTF-8로 풀면 UTF-16·바이너리 글은 값이 깨져 아무 표시 없이 통과하므로 오류로 막는다
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in data:
+        raise CheckError("UTF-16이나 바이너리 글은 셀 수 없음")
+    return data.decode("utf-8", errors="replace")
+
+
 def _github_pr_body() -> str:
     # 본문을 env로 넘기면 Actions가 실행 기록에 찍으므로 러너의 이벤트 파일에서 직접 읽는다
     try:
@@ -203,14 +215,14 @@ def _run(args: argparse.Namespace) -> int:
         hits = diff_hits(args.diff, args.head)
     elif args.file is not None:
         try:
-            text = Path(args.file).read_bytes().decode("utf-8", errors="replace")
+            data = Path(args.file).read_bytes()
         except OSError as exc:
             raise CheckError("파일 읽기 실패") from exc
-        hits = find_hits_in_text(text)
+        hits = find_hits_in_text(_decode_text(data))
     elif args.github_pr_body:
         hits = find_hits_in_text(_github_pr_body())
     else:
-        hits = find_hits_in_text(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+        hits = find_hits_in_text(_decode_text(sys.stdin.buffer.read()))
     counts = summarize(hits, allow)
     print(format_summary(counts))
     print(json.dumps({key: counts[key] for key in (*CATEGORIES, "allowed")}, ensure_ascii=False))

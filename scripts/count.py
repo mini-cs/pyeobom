@@ -118,7 +118,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     group.add_argument("--col")
     group.add_argument("--empty")
     group.add_argument("--nonempty")
-    p.add_argument("--eq", default="")
+    p.add_argument("--eq")
     p = sub.add_parser("commits")
     p.add_argument("base")
     p.add_argument("head")
@@ -138,7 +138,10 @@ def _run(args: argparse.Namespace) -> list[str]:
     if args.cmd == "sum":
         return [str(total(args.nums))]
     if args.cmd == "rows":
-        return [str(count_rows(args.path, col=args.col, eq=args.eq, empty=args.empty, nonempty=args.nonempty))]
+        if (args.col is None) != (args.eq is None):  # 하나만 오면 필터를 무시하거나 빈 칸을 세어 틀린 수가 나온다
+            raise CountError("--col과 --eq는 함께 써야 함")
+        eq = args.eq if args.eq is not None else ""
+        return [str(count_rows(args.path, col=args.col, eq=eq, empty=args.empty, nonempty=args.nonempty))]
     if args.cmd == "commits":
         return [str(count_commits(args.base, args.head))]
     if args.cmd == "mean":

@@ -1,4 +1,4 @@
 # push 전 점검 승인 목록 (scripts/push_check.py가 읽음)
 # 한 줄에 하나: SHA-256(값, 소문자 16진수 64자) <탭> 브랜치 <탭> 승인 날짜(YYYY-MM-DD) <탭> 승인 사유
 # 값 자체는 적지 않는다. 사용자가 가짜 값으로 승인한 것만 더한다(CLAUDE.md push 전 점검).
-# 해시는 `python scripts/push_check.py --diff origin/main --print-hashes`로 구한다(값은 출력되지 않음).
+# 해시는 승인받은 가짜 값을 하나씩 직접 구해(python -c 로 hashlib.sha256) --print-hashes 출력에 있는지 맞춰 본 뒤 더한다. 출력된 해시를 한꺼번에 모두 더하지 않는다.
