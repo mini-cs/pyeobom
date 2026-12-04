@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LOG_FILE = ROOT / "measure" / "out" / "hook-log" / "pre_push.tsv"
 
-SPLIT_RE = re.compile(r"&&|\|\||;|\||\n")
+SEPARATORS = ";&|()\n"
 ASSIGN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
 GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 HIT_GUIDE = (
@@ -26,11 +26,7 @@ HIT_GUIDE = (
 )
 
 
-def _is_push_part(part: str) -> bool:
-    try:
-        words = shlex.split(part)
-    except ValueError:
-        return True  # 읽을 수 없으면 점검
+def _is_push_words(words: list[str]) -> bool:
     while words and ASSIGN_RE.fullmatch(words[0]):
         words.pop(0)
     if not words:
@@ -47,7 +43,23 @@ def _is_push_part(part: str) -> bool:
 
 
 def is_git_push(command: str) -> bool:
-    return any(_is_push_part(part) for part in SPLIT_RE.split(command))
+    """따옴표를 아는 낱말 나누기로 ;·&·|·괄호·줄바꿈(따옴표 밖) 마다 끊어 git push가 있는지 본다."""
+    lex = shlex.shlex(command, posix=True, punctuation_chars=SEPARATORS)
+    lex.whitespace = " \t\r"
+    lex.whitespace_split = True
+    try:
+        tokens = list(lex)
+    except ValueError:
+        return True  # 읽을 수 없으면(따옴표가 안 닫힘 등) 점검
+    words: list[str] = []
+    for token in tokens:
+        if token and all(ch in SEPARATORS for ch in token):
+            if _is_push_words(words):
+                return True
+            words = []
+        else:
+            words.append(token)
+    return _is_push_words(words)
 
 
 def run_push_check(root: Path = ROOT) -> tuple[int, str]:
