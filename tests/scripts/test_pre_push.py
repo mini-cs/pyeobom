@@ -63,6 +63,47 @@ def test_is_git_push_more():
     assert is_git_push('bash -c "git push"') is False  # 못 잡는 모양(설계 12절) — CI·GitHub push 보호가 받침
 
 
+MULTILINE_COMMIT = 'git commit -m "첫 줄\n둘째 줄"'
+HEREDOC_COMMIT = "git commit -m \"$(cat <<'EOF'\n제목; 고침\n\ngit push 막힘 시험 | 결과\nEOF\n)\""
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'git commit -m "승인 목록 해시 추가; 가짜 메일 1"',
+        'git commit -m "a | b"',
+        'grep "a\\|b" f && git status',
+        "echo 'x; y' && git log",
+        MULTILINE_COMMIT,
+        HEREDOC_COMMIT,
+    ],
+)
+def test_quoted_separators_are_not_push(command):
+    assert is_git_push(command) is False
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git status; git push",
+        "git status|git push",
+        "git status&git push",
+        "(git push)",
+        "echo $(git push)",
+        'git push "a|b"',
+        "ls > out.txt && git push",
+    ],
+)
+def test_separators_outside_quotes_still_split(command):
+    assert is_git_push(command) is True
+
+
+def test_commit_not_blocked_when_branch_has_hits():
+    check = Recorder((1, "push 전 점검: … → 걸림"))
+    assert decide(payload(HEREDOC_COMMIT), check) == (0, "")
+    assert check.calls == []
+
+
 # --- 판단 ---
 
 
