@@ -170,7 +170,7 @@ def test_allow_value_is_whole_url_token(tmp_path, capsys):
     allow.write_text(allow_line(NOTION), encoding="utf-8")
     other = "https://www." + "notion" + ".so/other-page"
     src = tmp_path / "plan.md"
-    src.write_text(f"보기({NOTION}). 그리고 {other}\n", encoding="utf-8")
+    src.write_text(f"보기 ({NOTION}). 그리고 {other}\n", encoding="utf-8")
     code, out, _ = run(["--file", str(src), "--allow", str(allow)], capsys)
     assert code == 1
     assert counts_of(out) == {**ZERO, "urls": 1, "allowed": 1}

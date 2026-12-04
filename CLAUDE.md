@@ -25,6 +25,7 @@ supabase/         요청 표 구조 (schema.sql, 설명은 db.md)
 ingest/           전처리(로컬): PDF → 조각 → 임베딩 → Neon
 evaluation/       평가(로컬): 테스트 30개·채점·리포트
 measure/          측정 (로컬)
+scripts/          push 전 점검·훅 입구·세기 스크립트 (표준 라이브러리만)
 prompts/          프롬프트 버전별 원문 (제출용)
 public/           화면
 data/models.json  지원 모델 메타데이터 (설명서 본문 없음)
