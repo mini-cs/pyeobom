@@ -1,8 +1,11 @@
 # 가짜 값은 이어 붙여 만든다(이 파일이 push 전 점검에 걸리지 않게)
 import ast
+import io
 import json
 import re
+import sys
 
+from scripts import push_check
 from scripts.push_check import (
     ROOT,
     env_file_hits,
@@ -198,6 +201,27 @@ def test_allow_list_malformed_is_error(tmp_path, capsys):
     assert code == 2
     assert "2번째 줄" in err
     assert "nothex" not in err and "nothex" not in out
+
+
+def test_allow_path_unreadable_is_error(tmp_path, capsys):
+    src = tmp_path / "plan.md"
+    src.write_text("평범한 글\n", encoding="utf-8")
+    code, out, err = run(["--file", str(src), "--allow", str(tmp_path)], capsys)
+    assert code == 2
+    assert str(tmp_path) not in out and str(tmp_path) not in err
+    assert tmp_path.name not in out and tmp_path.name not in err
+
+
+def test_unexpected_error_exits_2(monkeypatch, capsys):
+    def boom(text):
+        raise RuntimeError("비밀-글자")
+
+    monkeypatch.setattr(push_check, "find_hits_in_text", boom)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO("평범한 글\n".encode("utf-8")), encoding="utf-8"))
+    code, out, err = run(["--stdin"], capsys)
+    assert code == 2
+    assert "비밀-글자" not in err and "비밀-글자" not in out
+    assert "RuntimeError" in err
 
 
 # --- git 저장소 (monkeypatch.chdir 뒤 main) ---
