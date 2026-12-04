@@ -224,6 +224,42 @@ def test_unexpected_error_exits_2(monkeypatch, capsys):
     assert "RuntimeError" in err
 
 
+# --- GitHub PR 본문(이벤트 파일) ---
+
+
+def write_event(tmp_path, monkeypatch, content: str):
+    event = tmp_path / "event.json"
+    event.write_text(content, encoding="utf-8")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    return event
+
+
+def test_github_pr_body_reads_event_file(tmp_path, monkeypatch, capsys):
+    write_event(tmp_path, monkeypatch, json.dumps({"pull_request": {"body": "본문 " + MAIL}}, ensure_ascii=False))
+    code, out, err = run(["--github-pr-body", "--allow", str(tmp_path / "none.tsv")], capsys)
+    assert code == 1
+    assert counts_of(out) == {**ZERO, "mails": 1}
+    assert MAIL not in out and MAIL not in err
+
+
+def test_github_pr_body_null_is_zero(tmp_path, monkeypatch, capsys):
+    write_event(tmp_path, monkeypatch, json.dumps({"pull_request": {"body": None}}))
+    code, out, _ = run(["--github-pr-body", "--allow", str(tmp_path / "none.tsv")], capsys)
+    assert code == 0
+    assert counts_of(out) == ZERO
+
+
+def test_github_pr_body_errors_exit_2(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+    cases = [None, "{깨진 json", json.dumps({"action": "opened"})]
+    for content in cases:
+        if content is not None:
+            write_event(tmp_path, monkeypatch, content)
+        code, out, err = run(["--github-pr-body", "--allow", str(tmp_path / "none.tsv")], capsys)
+        assert code == 2
+        assert str(tmp_path) not in err and tmp_path.name not in err
+
+
 # --- git 저장소 (monkeypatch.chdir 뒤 main) ---
 
 

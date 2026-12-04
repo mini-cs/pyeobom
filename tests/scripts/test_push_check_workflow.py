@@ -37,16 +37,18 @@ def test_single_pinned_checkout():
     assert "persist-credentials: false" in t
 
 
-def test_expressions_only_in_env():
-    lines = [line.strip() for line in text().splitlines() if "${{" in line]
-    assert lines
-    assert all(line.startswith(("BASE_REF:", "PR_BODY:")) for line in lines)
+def test_no_expressions_or_env_in_workflow():
+    # Actions는 단계 env 값을 실행 기록에 찍으므로 본문을 env로 넘기지 않는다(12/4 CI 시험 ②)
+    t = text()
+    assert t.count("${{") == 0
+    assert t.count("env:") == 0
+    assert t.count("PR_BODY") == 0
 
 
 def test_runs_diff_and_body_checks():
     t = text()
-    assert "scripts/push_check.py --diff" in t
-    assert "scripts/push_check.py --file" in t
+    assert 'scripts/push_check.py --diff "origin/$GITHUB_BASE_REF"' in t
+    assert "scripts/push_check.py --github-pr-body" in t
     assert "runs-on: ubuntu-24.04" in t
 
 
