@@ -15,6 +15,7 @@ diff는 덩이 안의 더한 줄만, 앞 "+" 하나를 떼고 센다. 출력은 
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -157,12 +158,24 @@ def diff_hits(base: str, head: str = "HEAD", repo: Path | None = None) -> list[H
     return env_file_hits([p for p in names.split("\0") if p]) + find_hits_in_diff(content)
 
 
+def _github_pr_body() -> str:
+    # 본문을 env로 넘기면 Actions가 실행 기록에 찍으므로 러너의 이벤트 파일에서 직접 읽는다
+    try:
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes().decode("utf-8"))
+        return event["pull_request"]["body"] or ""
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise CheckError("GitHub 이벤트 파일 읽기 실패") from exc
+
+
 def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="push 전 점검(개수만 출력)")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--diff", metavar="BASE", help="BASE와 HEAD의 합류점부터 HEAD까지 더한 줄")
     source.add_argument("--file", metavar="PATH", help="글 파일(계획·지시·PR 본문)")
     source.add_argument("--stdin", action="store_true", help="표준 입력의 글")
+    source.add_argument(
+        "--github-pr-body", action="store_true", help="GitHub Actions 이벤트 파일(GITHUB_EVENT_PATH)의 PR 본문"
+    )
     parser.add_argument("--head", default="HEAD", help="--diff의 끝(기본 HEAD)")
     parser.add_argument("--allow", default=str(ALLOW_FILE), help="승인 목록 파일")
     parser.add_argument("--print-hashes", action="store_true", help="승인 목록에 없는 걸림의 종류와 SHA-256")
@@ -194,6 +207,8 @@ def _run(args: argparse.Namespace) -> int:
         except OSError as exc:
             raise CheckError("파일 읽기 실패") from exc
         hits = find_hits_in_text(text)
+    elif args.github_pr_body:
+        hits = find_hits_in_text(_github_pr_body())
     else:
         hits = find_hits_in_text(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     counts = summarize(hits, allow)

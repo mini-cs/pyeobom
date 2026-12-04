@@ -14,13 +14,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: 더한 줄 점검
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: python3 scripts/push_check.py --diff "origin/$BASE_REF"
+        run: python3 scripts/push_check.py --diff "origin/$GITHUB_BASE_REF"
       - name: PR 본문 점검
         if: always()
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr_body.txt"
-          python3 scripts/push_check.py --file "$RUNNER_TEMP/pr_body.txt"
+        run: python3 scripts/push_check.py --github-pr-body
