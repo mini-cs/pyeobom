@@ -1,6 +1,6 @@
 # AI 실수 다루는 방법 — 시험 자료
 
-설계 `docs/superpowers/specs/2026-12-03-ai-mistake-handling-design.md` 2절의 숫자(실수 기록 세기, 막는 방법 시험)는 이 폴더의 자료에서 나왔다. 계획은 `docs/superpowers/plans/2026-12-04-ai-mistake-handling-plan.md`, 결정은 결정기록 045.
+설계 `docs/superpowers/specs/2026-12-03-ai-mistake-handling-design.md` 2.1절의 숫자(실수 기록 세기)는 이 폴더의 `categories-231.csv`에서 나왔다. 2.2절의 시험은 기준 v1~v5에 정한 대로 채팅 Claude가 버리는 스크립트로 돌렸고, 그 스크립트와 출력은 저장소에 넣지 않았다(push 전 점검 되짚어 시험은 계획 Task 1 Step 5에서 새 스크립트로 다시 센다). 계획은 `docs/superpowers/plans/2026-12-04-ai-mistake-handling-plan.md`, 결정은 결정기록 045.
 
 - 받은 곳: 채팅 Claude가 만든 파일을 사용자가 zip으로 전달(2026-12-04, 계획 Task 0). 파일 이름은 영문으로 바꿨고 내용은 받은 그대로다(계획 부록 B 13)
 - 상태: 갈래는 채팅 Claude 혼자 붙였고, 무작위 30줄 사람 확인 전이다
