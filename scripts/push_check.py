@@ -104,7 +104,10 @@ def load_allow(path: Path) -> set[str]:
     if not path.exists():
         return set()
     allowed = set()
-    text = path.read_bytes().decode("utf-8", errors="replace")
+    try:
+        text = path.read_bytes().decode("utf-8", errors="replace")
+    except OSError as exc:
+        raise CheckError("승인 목록 읽기 실패") from exc
     for n, raw in enumerate(text.split("\n"), start=1):
         line = raw.rstrip("\r")
         if not line.strip() or line.startswith("#"):
@@ -172,20 +175,27 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     args = _parse(argv)
     try:
-        allow = load_allow(Path(args.allow))
-        if args.diff is not None:
-            hits = diff_hits(args.diff, args.head)
-        elif args.file is not None:
-            try:
-                text = Path(args.file).read_bytes().decode("utf-8", errors="replace")
-            except OSError as exc:
-                raise CheckError("파일 읽기 실패") from exc
-            hits = find_hits_in_text(text)
-        else:
-            hits = find_hits_in_text(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+        return _run(args)
     except CheckError as exc:
         print(f"push 전 점검 오류: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:  # 예상 밖 오류도 2(걸림 1과 섞이지 않게), 메시지·경로는 내지 않음
+        print(f"push 전 점검 오류: 예상하지 못한 오류({type(exc).__name__})", file=sys.stderr)
+        return 2
+
+
+def _run(args: argparse.Namespace) -> int:
+    allow = load_allow(Path(args.allow))
+    if args.diff is not None:
+        hits = diff_hits(args.diff, args.head)
+    elif args.file is not None:
+        try:
+            text = Path(args.file).read_bytes().decode("utf-8", errors="replace")
+        except OSError as exc:
+            raise CheckError("파일 읽기 실패") from exc
+        hits = find_hits_in_text(text)
+    else:
+        hits = find_hits_in_text(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     counts = summarize(hits, allow)
     print(format_summary(counts))
     print(json.dumps({key: counts[key] for key in (*CATEGORIES, "allowed")}, ensure_ascii=False))
