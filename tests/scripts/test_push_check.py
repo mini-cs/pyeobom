@@ -101,6 +101,43 @@ def test_diff_counts_added_line_starting_with_plusplus():
     assert summarize(find_hits_in_diff(diff), set())["mails"] == 1
 
 
+def test_uuid_next_to_korean_counts():
+    assert summarize(find_hits_in_text("아이디 " + UUID0 + "가 들어감"), set())["uuids"] == 1
+
+
+def test_diff_line_with_unicode_line_separator_counts_rest():
+    diff = diff_of("본문" + " " + MAIL)
+    assert summarize(find_hits_in_diff(diff), set())["mails"] == 1
+
+
+def test_diff_crlf_lines_still_counted():
+    diff = "diff --git a/x b/x\r\n--- a/x\r\n+++ b/x\r\n@@ -0,0 +1 @@\r\n+" + MAIL + "\r\n"
+    assert summarize(find_hits_in_diff(diff), set())["mails"] == 1
+
+
+def test_utf16_or_nul_file_is_error(tmp_path, capsys):
+    cases = {
+        "le.md": b"\xff\xfe" + ("본문 " + MAIL).encode("utf-16-le"),
+        "be.md": b"\xfe\xff" + ("본문 " + MAIL).encode("utf-16-be"),
+        "nul.md": ("본문 " + MAIL).encode("utf-8") + b"\x00",
+    }
+    for name, data in cases.items():
+        src = tmp_path / name
+        src.write_bytes(data)
+        code, out, err = run(["--file", str(src), "--allow", str(tmp_path / "none.tsv")], capsys)
+        assert code == 2, name
+        assert "UTF-16이나 바이너리 글은 셀 수 없음" in err
+        assert str(tmp_path) not in err
+
+
+def test_utf16_stdin_is_error(monkeypatch, capsys, tmp_path):
+    data = b"\xff\xfe" + ("본문 " + MAIL).encode("utf-16-le")
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(data), encoding="utf-8"))
+    code, _, err = run(["--stdin", "--allow", str(tmp_path / "none.tsv")], capsys)
+    assert code == 2
+    assert "UTF-16이나 바이너리 글은 셀 수 없음" in err
+
+
 def test_env_file_names():
     paths = [".env", "a/.env.local", "a/.env.example", "env.txt", "a/b.env"]
     assert summarize(env_file_hits(paths), set())["env_files"] == 2
@@ -190,6 +227,11 @@ def test_repo_allow_file_has_header_only_and_loads():
     allow = ROOT / "scripts" / "push_check_allow.tsv"
     assert load_allow(allow) == set()
     assert allow.read_bytes().startswith("# push 전 점검 승인 목록".encode("utf-8"))
+    lines = allow.read_text(encoding="utf-8").splitlines()
+    assert lines[3] == (
+        "# 해시는 승인받은 가짜 값을 하나씩 직접 구해(python -c 로 hashlib.sha256) --print-hashes 출력에 있는지"
+        " 맞춰 본 뒤 더한다. 출력된 해시를 한꺼번에 모두 더하지 않는다."
+    )
 
 
 def test_allow_list_malformed_is_error(tmp_path, capsys):

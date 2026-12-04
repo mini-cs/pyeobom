@@ -1,19 +1,22 @@
 # 가짜 값은 이어 붙여 만든다(이 파일이 push 전 점검에 걸리지 않게)
 import json
-import shutil
 import subprocess
 import sys
 
 import pytest
 
 from scripts.hooks.pre_push import ROOT, append_log, decide, is_git_push, run_push_check
+from tests.scripts.conftest import GitRepo
 
 HOOK = ROOT / "scripts" / "hooks" / "pre_push.py"
 MAIL = "someone" + "@" + "fake.test"
 
 
-def payload(command: str, tool: str = "Bash") -> str:
-    return json.dumps({"tool_name": tool, "tool_input": {"command": command}}, ensure_ascii=False)
+def payload(command: str, tool: str = "Bash", cwd=ROOT) -> str:
+    data = {"tool_name": tool, "tool_input": {"command": command}}
+    if cwd is not None:
+        data["cwd"] = str(cwd)
+    return json.dumps(data, ensure_ascii=False)
 
 
 class Recorder:
@@ -26,11 +29,6 @@ class Recorder:
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
-
-
-def copy_check_script(repo_path):
-    (repo_path / "scripts").mkdir()
-    shutil.copy(ROOT / "scripts" / "push_check.py", repo_path / "scripts" / "push_check.py")
 
 
 # --- push 골라내기 ---
@@ -148,13 +146,12 @@ def test_decide_check_error_blocks():
 
 
 def test_log_and_message_have_counts_only(git_repo, tmp_path):
-    copy_check_script(git_repo.path)
     git_repo.git("switch", "-q", "-c", "feat/x")
     git_repo.commit_file("a.md", MAIL + "\n")
     log_file = tmp_path / "log" / "pre_push.tsv"
     code, message = decide(
-        payload("git push"),
-        lambda: run_push_check(git_repo.path),
+        payload("git push", cwd=git_repo.path),
+        run_push_check,
         lambda c, s: append_log(log_file, c, s),
     )
     assert code == 2
@@ -177,13 +174,87 @@ def test_append_log_failure_does_not_change_decision(tmp_path):
 
 
 def test_run_push_check_in_temp_repo(git_repo):
-    copy_check_script(git_repo.path)
     git_repo.git("switch", "-q", "-c", "feat/x")
     code, summary = run_push_check(git_repo.path)
     assert code == 0 and summary.endswith("→ 통과")
     git_repo.commit_file("a.md", MAIL + "\n")
     code, summary = run_push_check(git_repo.path)
     assert code == 1 and "메일 1" in summary
+
+
+def test_run_push_check_returns_error_line(git_repo):
+    git_repo.git("update-ref", "-d", "refs/remotes/origin/main")
+    assert run_push_check(git_repo.path) == (2, "push 전 점검 오류: git 명령 실패")
+
+
+def test_check_error_reason_in_message_and_log():
+    reason = "push 전 점검 오류: git 명령 실패"
+    log = Recorder()
+    code, message = decide(payload("git push"), Recorder((2, reason)), log)
+    assert code == 2 and message.endswith(reason)
+    assert log.calls == [(2, reason)]
+    code, message = decide(payload("git push"), Recorder((2, "")))
+    assert code == 2 and "push 전 점검 오류:" not in message
+
+
+# --- PowerShell 도구 · 작업 폴더(worktree) ---
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["git push", "cd D:\\repo; git push", '& "C:\\Program Files\\Git\\cmd\\git.exe" push'],
+)
+def test_powershell_push_runs_check(command):
+    check = Recorder((0, "push 전 점검: … → 통과"))
+    assert decide(payload(command, tool="PowerShell"), check) == (0, "")
+    assert len(check.calls) == 1
+
+
+@pytest.mark.parametrize("command", ['git commit -m "a; b"', "Get-ChildItem"])
+def test_powershell_non_push_skips_check(command):
+    check = Recorder()
+    assert decide(payload(command, tool="PowerShell"), check) == (0, "")
+    assert check.calls == []
+
+
+def test_worktree_push_checks_worktree(git_repo, tmp_path):
+    wt_path = tmp_path / "wt"
+    git_repo.git("worktree", "add", "-q", "-b", "feat/x", str(wt_path))
+    GitRepo(wt_path).commit_file("a.md", MAIL + "\n")
+    assert decide(payload("git push -u origin feat/x", cwd=wt_path), run_push_check)[0] == 2
+    assert decide(payload("git push", cwd=git_repo.path), run_push_check) == (0, "")
+
+
+def test_push_without_cwd_blocks():
+    check = Recorder()
+    assert decide(payload("git push", cwd=None), check)[0] == 2
+    assert check.calls == []
+
+
+def test_push_cwd_outside_git_blocks(tmp_path):
+    check = Recorder()
+    assert decide(payload("git push", cwd=tmp_path), check)[0] == 2
+    assert check.calls == []
+
+
+# --- 주석 · 줄 이음 · 전역 옵션 ---
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["git add . # stage\ngit push", "git commit -m wip#2 && git push", "echo a#b; git push"],
+)
+def test_hash_is_not_comment(command):
+    assert is_git_push(command) is True
+
+
+@pytest.mark.parametrize("command", ["git add . && \\\ngit push", "git add . && `\ngit push", "git \\\r\n  push origin x"])
+def test_line_continuation_joined(command):
+    assert is_git_push(command) is True
+
+
+def test_config_env_option_takes_value():
+    assert is_git_push("git --config-env x=Y push") is True
 
 
 # --- 실제 스크립트 실행 ---

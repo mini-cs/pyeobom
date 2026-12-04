@@ -55,6 +55,18 @@ def test_rows_filters_with_bom_and_crlf(tmp_path):
     assert count_rows(path, nonempty="메모") == 3
 
 
+def test_rows_eq_without_col_is_error(tmp_path, capsys):
+    path = str(write_csv(tmp_path))
+    assert main(["rows", path, "--eq", "정답"]) == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_rows_col_without_eq_is_error(tmp_path, capsys):
+    path = str(write_csv(tmp_path))
+    assert main(["rows", path, "--col", "판정"]) == 2
+    assert capsys.readouterr().out == ""
+
+
 def test_mean_skips_empty_and_na(tmp_path, capsys):
     path = write_csv(tmp_path)
     assert mean(str(path), "값") == Decimal("1.5")
