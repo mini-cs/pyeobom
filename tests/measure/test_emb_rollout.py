@@ -29,7 +29,7 @@ def _commit(repo, msg, *, with_046=True) -> str:
         (repo / ADR046).parent.mkdir(parents=True, exist_ok=True)
         (repo / ADR046).write_text(f"가짜 046 {msg}\n", encoding="utf-8")
         _git(repo, "add", ADR046)
-    _git(repo, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", msg)
+    _git(repo, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", msg)
     return _git(repo, "rev-parse", "HEAD")
 
 
