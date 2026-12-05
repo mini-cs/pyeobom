@@ -54,6 +54,8 @@ def get_deps() -> Deps:
         return conn
 
     bundle = get_settings().search_bundle  # 미리보기 전용 실험 조각(v2.2). 운영은 None
+    if bundle is not None and get_settings().refine_model:  # 다듬기 두 질문 검색(search_queries)은 한 벌을 모름
+        raise ValueError("실험 조각(SEARCH_BUNDLE)은 첫 질문 다듬기(REFINE_MODEL)와 같이 쓰지 않는다")
 
     def search(model_id: str, query_vec: list[float], question: str, k: int):
         if bundle is not None:
