@@ -447,9 +447,19 @@ def test_restore_hash_mismatch_stops(tmp_path):
     sha = emb_rollout.backup_embeddings([(1, "[0.1]")], out)
     conn = _UpdateConn()
     with pytest.raises(SystemExit):
-        emb_rollout.restore(conn, out, "0" * 64)
+        emb_rollout.restore(conn, out, "0" * 64, {1})
     assert conn.log == []
-    assert emb_rollout.restore(conn, out, sha) == 1 and conn.log == ["begin", ("update", 1), "commit"]
+    assert emb_rollout.restore(conn, out, sha, {1}) == 1 and conn.log == ["begin", ("update", 1), "commit"]
+
+
+def test_restore_stops_when_current_ids_differ_from_backup(tmp_path):  # 사용자 결정 (226) Minor 3
+    out = tmp_path / "backup.jsonl"
+    sha = emb_rollout.backup_embeddings([(1, "[0.1]"), (2, "[0.2]")], out)
+    for current in ({1, 2, 3}, {1}):  # 백업 뒤 운영에 행이 더해짐 / 빠짐
+        conn = _UpdateConn()
+        with pytest.raises(SystemExit):
+            emb_rollout.restore(conn, out, sha, current)
+        assert conn.log == []
 
 
 @pytest.mark.parametrize("argv", [["rollout-apply"], ["rollout-restore", "0" * 64]])
