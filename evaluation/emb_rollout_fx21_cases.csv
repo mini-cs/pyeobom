@@ -1,0 +1,11 @@
+id,card,respondent,model_id,question,expected_ref,type,expected_found,note
+fx21-q1,q1,,washer-lg-fx21wnc,양말이나 속옷 빨 때 세탁망은 얼마나 채워야 해요?,manual:16,confirm,true,사용법
+fx21-q2,q2,,washer-lg-fx21wnc,가루 세제를 쓸 때 세제함에서 뭘 빼야 해요?,manual:17|manual:21,confirm,true,사용법
+fx21-q3,q3,,washer-lg-fx21wnc,이불은 한 번에 몇 장까지 빨 수 있어요?,manual:15|manual:23|manual:28|manual:30|manual:51,confirm,true,사용법
+fx21-q4,q4,,washer-lg-fx21wnc,펫케어 코스는 빨래를 얼마나 넣어요?,manual:25|manual:26,confirm,true,사용법
+fx21-q5,q5,,washer-lg-fx21wnc,예약은 몇 시간 뒤까지 맞출 수 있어요?,manual:33,confirm,true,사용법
+fx21-q6,q6,,washer-lg-fx21wnc,아이가 버튼을 못 누르게 잠그는 기능은 어떻게 켜요?,manual:34,confirm,true,사용법
+fx21-q7,q7,,washer-lg-fx21wnc,수도꼭지가 하나뿐이면 급수 호스는 어디에 연결해요?,manual:46,confirm,true,사용법
+fx21-q8,q8,,washer-lg-fx21wnc,탈수가 끝났는데 빨래가 축축해요,manual:54,confirm,true,사용법
+fx21-q9,q9,,washer-lg-fx21wnc,OE가 떴어,manual:37|manual:38,confirm,true,에러 코드
+fx21-q10,q10,,washer-lg-fx21wnc,UE가 떴어,manual:51,confirm,true,에러 코드
