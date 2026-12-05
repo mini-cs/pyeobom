@@ -5,6 +5,8 @@ from functools import lru_cache
 # 앞 대화 답: 상한까지 받고(넘으면 INVALID_REQUEST), 가린 뒤 질문 바꾸기에는 앞 N자만 보낸다. 상한은 답변 출력 토큰 제한(600) x 4자 이상
 MAX_HISTORY_ANSWER_LEN = 4000
 HISTORY_ANSWER_KEEP_LEN = 1000
+# 미리보기 전용 실험 조각(v2.2): 한 벌 이름 → 질문 임베딩 모델·차원(조각과 같은 모델로 질문을 임베딩해야 함)
+BUNDLE_EMBED: dict[str, tuple[str, int]] = {"emb_large": ("text-embedding-3-large", 1536)}
 
 
 @dataclass(frozen=True)
@@ -40,7 +42,17 @@ class Settings:
     notify_webhook_secret: str = ""
     operator_email: str = ""
     mail_from: str = ""
+    search_bundle: str | None = None  # 미리보기 배포에서만 켜지는 실험 조각 한 벌(v2.2). 운영·로컬은 언제나 None
     cron_secret: str = ""  # Supabase 깨우기 /api/wake 인증. 운영 Vercel Production에만(Vercel Cron이 Authorization 머리글로 보냄)
+
+
+def _search_bundle(env) -> str | None:
+    if env("VERCEL_ENV") != "preview":  # 운영(production)·로컬(없음)에서는 값이 있어도 읽지 않는다
+        return None
+    value = env("SEARCH_BUNDLE", "").strip() or None
+    if value is not None and value not in BUNDLE_EMBED:
+        raise ValueError("SEARCH_BUNDLE 값을 알 수 없음")
+    return value
 
 
 @lru_cache
@@ -78,5 +90,6 @@ def get_settings() -> Settings:
         notify_webhook_secret=env("NOTIFY_WEBHOOK_SECRET", ""),
         operator_email=env("OPERATOR_EMAIL", ""),
         mail_from=env("MAIL_FROM", ""),
+        search_bundle=_search_bundle(env),
         cron_secret=env("CRON_SECRET", "").strip(),  # 붙여 넣을 때 섞인 앞뒤 빈칸·줄바꿈을 뗀다(머리글 쪽은 HTTP가 뗌)
     )

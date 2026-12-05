@@ -1,5 +1,6 @@
 import logging
 import time
+from functools import partial
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -13,7 +14,7 @@ from app.answer.refine import refine_question
 from app.answer.rewrite import rewrite_question
 from app.ask.service import Deps, answer_question
 from app.catalog.registry import load_models
-from app.core.config import MAX_HISTORY_ANSWER_LEN, get_settings
+from app.core.config import BUNDLE_EMBED, MAX_HISTORY_ANSWER_LEN, get_settings
 from app.core.db import get_conn
 from app.core.errors import AppError, make_error
 from app.core.observability import get_tracer
@@ -52,7 +53,14 @@ def get_deps() -> Deps:
         timings["db_connect_ms"] = int((time.perf_counter() - start) * 1000)
         return conn
 
+    bundle = get_settings().search_bundle  # 미리보기 전용 실험 조각(v2.2). 운영은 None
+
     def search(model_id: str, query_vec: list[float], question: str, k: int):
+        if bundle is not None:
+            if get_settings().search_mode != "vector":
+                raise ValueError("실험 조각(SEARCH_BUNDLE)은 vector 검색에서만 쓴다")
+            with connect() as conn:
+                return search_vector(conn, model_id, query_vec, k, bundle=bundle)
         with connect() as conn:
             if get_settings().search_mode == "hybrid":  # v2b: 질문 단어 + 코드 키워드를 섞음
                 return search_hybrid(conn, model_id, query_vec, question, k)
@@ -72,12 +80,17 @@ def get_deps() -> Deps:
         if not pages:
             return []
         with get_conn() as conn:
-            return fetch_manual_pages(conn, model_id, pages)
+            return fetch_manual_pages(conn, model_id, pages, bundle=bundle)
 
-    return Deps(embed_query=embed_query, search=search, complete=lambda msgs: complete_json(msgs, get_settings(), usage=timings),
+    embed_one, embed_many = embed_query, embed_texts
+    if bundle is not None:  # 조각이 large이면 질문도 large로 임베딩한다
+        model, dimensions = BUNDLE_EMBED[bundle]
+        embed_one = partial(embed_query, model=model, dimensions=dimensions)
+        embed_many = partial(embed_texts, model=model, dimensions=dimensions)
+    return Deps(embed_query=embed_one, search=search, complete=lambda msgs: complete_json(msgs, get_settings(), usage=timings),
                 supported_ids=set(models), official_url=lambda m: models[m]["official_url"], brand=lambda m: models[m]["brand"], timings=timings,
                 rewrite=lambda q, h: rewrite_question(q, h, get_settings().rewrite_model, get_settings()),
-                diagnostic=diagnostic, embed_queries=embed_texts, search_queries=search_queries, **extra)
+                diagnostic=diagnostic, embed_queries=embed_many, search_queries=search_queries, **extra)
 
 
 def _error(e: AppError) -> JSONResponse:
@@ -87,8 +100,11 @@ def _error(e: AppError) -> JSONResponse:
 @router.post("/api/ask")
 def ask(body: AskBody, debug: bool = False, deps: Deps = Depends(get_deps)):
     try:
-        return answer_question(body.model_id, body.question, deps, get_settings(), debug=debug,
-                               history=[t.model_dump() for t in body.history])
+        result = answer_question(body.model_id, body.question, deps, get_settings(), debug=debug,
+                                 history=[t.model_dump() for t in body.history])
+        if debug:
+            result["search_bundle"] = get_settings().search_bundle
+        return result
     except AppError as e:
         return _error(e)
     except Exception as e:
