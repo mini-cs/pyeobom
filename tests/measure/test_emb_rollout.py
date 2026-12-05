@@ -360,3 +360,14 @@ def test_decide_cost_ratio_line():  # 계획 목록 밖: 비용 1.5배(오류 �
     assert _decide(cost={"ratio": 1.5})["c1_cost"]["ok"]
     assert not _decide(cost={"ratio": 1.51})["c1_cost"]["ok"]
     assert not _decide(cost={"ratio": 1.2, "ratio_without_errors": 1.6})["c1_cost"]["ok"]
+
+
+def test_attach_verdicts_by_id_method_run():  # 계획 목록 밖: 대응표 (id, method, run) → 번호 → 판정, 빠지면 멈춤
+    rows = [_row(verdict=""), _row(method="emb_large", verdict="")]
+    key = [{"id": "a", "method": "m0", "run": "r1", "no": 101}, {"id": "a", "method": "emb_large", "run": "r1", "no": 102}]
+    got = emb_rollout.attach_verdicts(rows, key, {101: "정답", 102: "환각"})
+    assert [r["human_verdict"] for r in got] == ["정답", "환각"]
+    with pytest.raises(SystemExit):
+        emb_rollout.attach_verdicts(rows, key, {101: "정답"})
+    with pytest.raises(SystemExit):
+        emb_rollout.attach_verdicts(rows + [_row(run="r2", verdict="")], key, {101: "정답", 102: "환각"})
