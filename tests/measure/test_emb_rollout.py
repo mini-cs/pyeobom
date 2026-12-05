@@ -458,4 +458,4 @@ def test_rollout_apply_requires_user_approved_flag(monkeypatch, argv):
     monkeypatch.setattr(ingest_main, "load_env", lambda: pytest.fail("DB 설정을 읽으면 안 됨"))
     with pytest.raises(SystemExit) as e:
         emb_rollout.main(argv)
-    assert "--user-approved" in str(e.value)
+    assert str(e.value).startswith(argv[0]) and "--user-approved" in str(e.value)  # 사용법 글이 아니라 확인 플래그로 멈춤

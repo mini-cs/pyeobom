@@ -3,10 +3,12 @@
 설계 `docs/superpowers/specs/2026-12-04-embedding-large-rollout-design.md` 6절, 계획 Task 2·3·5, 결정기록 046.
 CLI: python -m measure.emb_rollout open <commit> | fx21-cases | estimate-fx21 | add-fx21 | verify-fx21
      | ai-files | ai-test | ai-direction | preview-summary <결과 6개> | decide --heldout-verdicts … --balance <달러>
+     | rollout-backup | rollout-prepare | rollout-apply --user-approved | rollout-restore --user-approved <sha256>
 - 남은 사람 문장은 열기 파일(결정기록 046 커밋 해시)이 있을 때만 읽는다
 - 화면에는 행 수·해시·숫자만 찍는다(문장·답 글·설명서 글은 찍지 않음)
 """
 import csv
+import datetime
 import hashlib
 import io
 import json
@@ -373,9 +375,119 @@ def _decide_cli(args: list[str]) -> None:
                                                       "합친 것": three_way(v197 + heldout)}}, ensure_ascii=False, indent=1))
 
 
+# ── Task 5: 반영(v1.9 설계 8절 + 설계 6절 덧붙임). DB에 쓰는 명령은 --user-approved가 있어야 ──
+ROLLOUT = OUT / "rollout"
+BACKUP_FILE = ROLLOUT / "backup.jsonl"
+NEW_FILE = ROLLOUT / "new.jsonl"
+UPDATE_SQL = "UPDATE chunks SET embedding = %s::vector WHERE id = %s"
+
+
+def _kst() -> str:
+    return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).isoformat(timespec="seconds")
+
+
+def _write_jsonl(rows: list[tuple[int, str]], out: Path) -> str:
+    if out.exists():
+        raise SystemExit(f"파일이 이미 있어 멈춤(덮어쓰지 않음): {out}")
+    data = "".join(json.dumps({"id": i, "embedding": e}) + "\n" for i, e in rows).encode("utf-8")
+    return _write_new(out, data)
+
+
+def _read_jsonl(path: Path) -> dict[int, str]:
+    return {r["id"]: r["embedding"] for r in map(json.loads, path.read_text(encoding="utf-8").splitlines()) if r}
+
+
+def backup_embeddings(rows: list[tuple[int, str]], out: Path) -> str:
+    """`SELECT id, embedding::text FROM chunks ORDER BY id`의 행을 JSON Lines로. SHA-256. out이 있으면 멈춘다."""
+    return _write_jsonl(rows, out)
+
+
+def plan_new_embeddings(production: list[BundleChunk],
+                        bundle_rows: dict[int, tuple[BundleChunk, str]]) -> tuple[dict[int, str], list[BundleChunk]]:
+    """운영 chunks 전부 중 한 벌 행과 doc_id·page·content가 같으면 그 임베딩을 다시 쓰고, 아니면 새로 만들 목록에."""
+    reuse, todo = {}, []
+    for c in production:
+        b = bundle_rows.get(c.id)
+        if b is not None and (b[0].doc_id, b[0].page, b[0].content) == (c.doc_id, c.page, c.content):
+            reuse[c.id] = b[1]
+        else:
+            todo.append(c)
+    return reuse, todo
+
+
+def apply_embeddings(conn, new: dict[int, str], expected_ids: set[int]) -> int:
+    """한 트랜잭션에서 운영 chunks 임베딩을 바꾼다. id 집합이 다르면 DB에 손대기 전에 멈추고,
+    바뀐 행 수의 합이 len(new)와 다르면 예외를 내 되돌린다(일부만 바뀐 채 끝나지 않게, Review Focus 5)."""
+    if set(new) != expected_ids:
+        raise SystemExit(f"바꿀 id 집합이 운영과 달라 멈춤: 빠짐 {len(expected_ids - set(new))}, 남음 {len(set(new) - expected_ids)}")
+    changed = 0
+    with conn.transaction(), conn.cursor() as cur:
+        for i in sorted(new):
+            cur.execute(UPDATE_SQL, (new[i], i))
+            changed += cur.rowcount
+        if changed != len(new):
+            raise RuntimeError(f"바뀐 행 수가 달라 되돌림: {changed} / {len(new)}")
+    return changed
+
+
+def restore(conn, backup: Path, sha256: str) -> int:
+    """백업 해시가 같을 때만 그 임베딩으로 되돌린다."""
+    if hashlib.sha256(backup.read_bytes()).hexdigest() != sha256:
+        raise SystemExit("백업 파일 해시가 달라 멈춤")
+    rows = _read_jsonl(backup)
+    return apply_embeddings(conn, rows, set(rows))
+
+
+def _vector_text(v: list[float]) -> str:
+    return "[" + ",".join(str(x) for x in v) + "]"
+
+
+def _rollout_cli(args: list[str]) -> None:
+    cmd = args[0]
+    if cmd in ("rollout-apply", "rollout-restore") and "--user-approved" not in args:
+        raise SystemExit(f"{cmd}은 사용자 확인 뒤 --user-approved를 붙여야 DB에 쓴다")
+    if cmd == "rollout-restore" and len(args) != 3:
+        raise SystemExit(USAGE)
+    from ingest.__main__ import load_env
+    load_env()
+    from app.core.db import get_conn
+    from measure.emb_large import production_chunks
+    with get_conn() as conn:
+        if cmd == "rollout-backup":
+            rows = conn.execute("SELECT id, embedding::text FROM chunks ORDER BY id").fetchall()
+            sha = backup_embeddings([(r[0], r[1]) for r in rows], BACKUP_FILE)
+            first_id, first = next(iter(_read_jsonl(BACKUP_FILE).items()))
+            db = conn.execute("SELECT embedding::text FROM chunks WHERE id = %s", (first_id,)).fetchone()[0]
+            if db != first:
+                raise SystemExit("백업 첫 행이 운영과 달라 멈춤")
+            print(json.dumps({"rows": len(rows), "sha256": sha, "time": _kst()}))
+        elif cmd == "rollout-prepare":  # 장부 행을 먼저 적고 check_budget을 통과한 뒤(계획 Global Constraints)
+            bundle = {r[0]: (BundleChunk(*r[:4]), r[4]) for r in conn.execute(
+                "SELECT id, doc_id, page, content, embedding::text FROM bundle_chunks WHERE bundle = %s", (CAND,)).fetchall()}
+            production = production_chunks(conn)
+            conn.commit()  # 임베딩 동안 읽기 트랜잭션이 열린 채 남지 않게
+            reuse, todo = plan_new_embeddings(production, bundle)
+            from app.retrieval.embeddings import embed_texts
+            vectors = embed_texts([c.content for c in todo], model=CANDIDATE.model, dimensions=CANDIDATE.dimensions) if todo else []
+            new = reuse | {c.id: _vector_text(v) for c, v in zip(todo, vectors, strict=True)}
+            sha = _write_jsonl(sorted(new.items()), NEW_FILE)
+            print(json.dumps({"rows": len(new), "reused": len(reuse), "embedded": len(todo), "sha256": sha, "time": _kst()}))
+        elif cmd == "rollout-apply":
+            new = _read_jsonl(NEW_FILE)
+            ids = {r[0] for r in conn.execute("SELECT id FROM chunks").fetchall()}
+            conn.commit()
+            print(json.dumps({"rows": apply_embeddings(conn, new, ids), "time": _kst()}))
+        elif cmd == "rollout-restore":
+            sha = next(a for a in args[1:] if a != "--user-approved")
+            print(json.dumps({"rows": restore(conn, BACKUP_FILE, sha), "time": _kst()}))
+        else:
+            raise SystemExit(USAGE)
+
+
 USAGE = ("사용법: python -m measure.emb_rollout open <commit> | fx21-cases | estimate-fx21 | add-fx21 | verify-fx21 "
          "| ai-files | ai-test | ai-direction | preview-summary <결과 6개> | decide --heldout-verdicts <파일> --fx21-verdicts <파일> "
-         "--v197-verdicts <파일> --ledger-total <달러> --balance <달러>")
+         "--v197-verdicts <파일> --ledger-total <달러> --balance <달러> "
+         "| rollout-backup | rollout-prepare | rollout-apply --user-approved | rollout-restore --user-approved <sha256>")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -426,6 +538,8 @@ def main(argv: list[str] | None = None) -> None:
                          ensure_ascii=False, indent=1))
     elif cmd == ["decide"]:
         _decide_cli(args[1:])
+    elif args and args[0] in ("rollout-backup", "rollout-prepare", "rollout-apply", "rollout-restore"):
+        _rollout_cli(args)
     else:
         raise SystemExit(USAGE)
 
