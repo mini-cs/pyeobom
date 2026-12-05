@@ -95,3 +95,38 @@ def test_supabase_and_mail_settings_default_empty(monkeypatch):
     assert (s.supabase_url, s.supabase_anon_key, s.supabase_service_key, s.resend_api_key, s.notify_webhook_secret,
             s.operator_email, s.mail_from) == ("",) * 7
     get_settings.cache_clear()
+
+
+def _bundle_env(monkeypatch, vercel_env, value="emb_large"):  # v2.2 Task 1: 미리보기 전용 실험 조각 스위치
+    if vercel_env is None:
+        monkeypatch.delenv("VERCEL_ENV", raising=False)
+    else:
+        monkeypatch.setenv("VERCEL_ENV", vercel_env)
+    monkeypatch.setenv("SEARCH_BUNDLE", value)
+    get_settings.cache_clear()
+
+
+def test_search_bundle_preview_only(monkeypatch):
+    _bundle_env(monkeypatch, "preview")
+    assert get_settings().search_bundle == "emb_large"
+    get_settings.cache_clear()
+
+
+def test_search_bundle_ignored_in_production(monkeypatch):
+    _bundle_env(monkeypatch, "production")
+    assert get_settings().search_bundle is None
+    get_settings.cache_clear()
+
+
+def test_search_bundle_ignored_without_vercel_env(monkeypatch):
+    _bundle_env(monkeypatch, None)
+    assert get_settings().search_bundle is None
+    get_settings.cache_clear()
+
+
+def test_search_bundle_unknown_value_in_preview_raises(monkeypatch):
+    import pytest
+    _bundle_env(monkeypatch, "preview", "foo")
+    with pytest.raises(ValueError):
+        get_settings()
+    get_settings.cache_clear()

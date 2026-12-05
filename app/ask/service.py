@@ -52,6 +52,7 @@ def answer_question(model_id: str, question: str, deps: Deps, settings: Settings
     with tracer.span("ask", question_masked=question, model_id=model_id):
         embed_ms = search_total_ms = llm_ms = 0
         chunks, diagnostic_added, result = [], False, None
+        rewrite_usage = {}
         rewritten, rewrite_ms = None, None  # 바꾸기를 시도하지 않으면 rewrite_ms는 null(측정 평균 왜곡 방지)
         blocked = guard_message(question, deps.brand(model_id))  # 다른 제조사 이름·코드 질문은 AI 없이 안내(결정 A)
         if history and not blocked and not settings.force_fail:  # 실패 시연은 바꾸기 호출 없이 답변 단계에서 실패시킨다
@@ -61,6 +62,7 @@ def answer_question(model_id: str, question: str, deps: Deps, settings: Settings
                 r = deps.rewrite(question, history)
                 span.update(rewrite_used=r.used, rewrite_reason=r.reason, **r.usage)  # 토큰 수는 숫자만
             rewrite_ms = _ms(t)
+            rewrite_usage = r.usage
             if r.used:
                 rewritten = r.text
                 blocked = guard_message(rewritten, deps.brand(model_id))  # 바꾼 질문에도 다시 적용
@@ -138,5 +140,9 @@ def answer_question(model_id: str, question: str, deps: Deps, settings: Settings
                  "search_ms": max(search_total_ms - db_connect_ms, 0), "llm_ms": llm_ms, "rewrite_ms": rewrite_ms,
                  "refined_question": refined, "refine_ms": refine_ms, "refine_reason": refine_reason,
                  "refine_input_tokens": refine_usage.get("input_tokens", 0),
-                 "refine_output_tokens": refine_usage.get("output_tokens", 0)}
+                 "refine_output_tokens": refine_usage.get("output_tokens", 0),
+                 "input_tokens": deps.timings.get("input_tokens", 0),
+                 "output_tokens": deps.timings.get("output_tokens", 0),
+                 "rewrite_input_tokens": rewrite_usage.get("input_tokens", 0),
+                 "rewrite_output_tokens": rewrite_usage.get("output_tokens", 0)}
     return body
