@@ -2,6 +2,7 @@
 
 설계 `docs/superpowers/specs/2026-12-04-embedding-large-rollout-design.md` 6절, 계획 Task 2·3·5, 결정기록 046.
 CLI: python -m measure.emb_rollout open <commit> | fx21-cases | estimate-fx21 | add-fx21 | verify-fx21
+     | ai-files | ai-test | ai-direction | decide --heldout-verdicts … --balance <달러>
 - 남은 사람 문장은 열기 파일(결정기록 046 커밋 해시)이 있을 때만 읽는다
 - 화면에는 행 수·해시·숫자만 찍는다(문장·답 글·설명서 글은 찍지 않음)
 """
@@ -9,11 +10,15 @@ import csv
 import hashlib
 import io
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
 from measure import emb_retry
+from measure.build_paraphrase import CARDS
 from measure.emb_large import CANDIDATE, INSERT_SQL, PRICE_PER_CHAR
+from measure.stage2 import parse_result_row
 from measure.v17_bundle import BundleChunk
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +31,11 @@ HELDOUT_HEADER = "# 남은 사람 문장(v2.2): 11/13까지 받은 새 응답자
 FX21 = "washer-lg-fx21wnc"
 FX21_CONFIRM = ROOT / "evaluation" / "phase2" / "washer-lg-fx21wnc-confirm.csv"
 FX21_CASES = ROOT / "evaluation" / "emb_rollout_fx21_cases.csv"
+FX21_CARDS = ROOT / "evaluation" / "emb_rollout_fx21_cards.json"  # Task 6에서 채팅 Claude가 만들고 사용자가 확정
+AI_OPEN = ROOT / "evaluation" / "emb_rollout_ai_open.csv"
+AI_FX21 = ROOT / "evaluation" / "emb_rollout_ai_fx21.csv"
+V197_TEST = ROOT / "evaluation" / "paraphrase_test_v197.csv"
+DEV = ROOT / "evaluation" / "paraphrase_dev.csv"
 BASE, CAND = "m0", "emb_large"
 
 
@@ -142,7 +152,230 @@ def model_text_mismatches(conn, model_id: str, bundle: str = CAND) -> list[int]:
     return [r[0] for r in rows]
 
 
-USAGE = "사용법: python -m measure.emb_rollout open <commit> | fx21-cases | estimate-fx21 | add-fx21 | verify-fx21"
+# ── 판단 계산(설계 6절 기준 1~5·결론, 7절 세 갈래) ──
+def load_cards(fx21_cards: Path | None = None) -> dict[str, dict]:
+    """열린 카드 22장(키 "1"~"22")과, 파일을 주면 FX21 카드(키 "f1"…). AI 문장은 카드 단위라 문장별 덧붙임은 쓰지 않는다."""
+    cards = {str(c): {"model_id": model, "expected_ref": "" if refs is None else "|".join(refs),
+                      "type": "trap" if refs is None else "paraphrase"} for c, (model, refs, _) in CARDS.items()}
+    if fx21_cards is not None:
+        for c in json.loads(fx21_cards.read_text(encoding="utf-8")):
+            cards[c["card"]] = {"model_id": c["model_id"], "expected_ref": c["expected_ref"], "type": "paraphrase"}
+    return cards
+
+
+def parse_ai_lines(text: str, cards: dict[str, dict], per_card: int = 3) -> list[dict]:
+    """줄마다 `<카드>\\t<문장>`(빈 줄은 건너뜀). cards의 카드마다 정확히 per_card개여야 한다. 멈출 때 문장은 찍지 않는다."""
+    rows, count = [], dict.fromkeys(cards, 0)
+    for no, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        card, sep, question = line.partition("\t")
+        card, question = card.strip(), question.strip()
+        if card not in cards:
+            raise SystemExit(f"모르는 카드이거나 탭이 없는 줄이라 멈춤: {no}째 줄")
+        if not sep or not question:
+            raise SystemExit(f"빈 문장이라 멈춤: {no}째 줄(카드 {card})")
+        count[card] += 1
+        c = cards[card]
+        rows.append({"id": f"ai{card}-{count[card]}", "card": card, "respondent": "gemini", "model_id": c["model_id"],
+                     "question": question, "expected_ref": c["expected_ref"], "type": c["type"],
+                     "expected_found": "false" if c["type"] == "trap" else "true", "note": ""})
+    if bad := {c: n for c, n in count.items() if n != per_card}:
+        raise SystemExit(f"카드마다 {per_card}문장이 아니라 멈춤: {bad}")
+    return rows
+
+
+def hit5(rows: list[dict], top_k: int = 5) -> tuple[int, int]:
+    """(5위 안 수, 분모). 함정은 run_eval이 이미 뺀다(기대 근거가 빈 행)."""
+    return sum(r["rank"] not in (None, "") and int(r["rank"]) <= top_k for r in rows), len(rows)
+
+
+def _rates(rows: dict[str, list[dict]]) -> dict:
+    out = {}
+    for k in ("production", "emb_large"):
+        h, n = hit5(rows[k])
+        out[k] = {"hit5": h, "denominator": n, "rate": round(h / n, 4) if n else None}
+    return out
+
+
+def _sign(rows: dict[str, list[dict]]) -> int:
+    (b, bn), (c, cn) = hit5(rows["production"]), hit5(rows["emb_large"])
+    return (c * bn > b * cn) - (c * bn < b * cn)  # 비율 차이의 부호(나눗셈 없이)
+
+
+def ai_test(human: dict[str, list[dict]], ai: dict[str, list[dict]]) -> dict:
+    """기준 4a: 방향(사람·AI에서 large − 운영 5위 안 비율의 부호가 같음, 0이면 다름)과 쉬움(AI 운영 비율 − 사람 운영 비율 ≤ 0.20)."""
+    h, a = _rates(human), _rates(ai)
+    direction_ok = _sign(human) != 0 and _sign(human) == _sign(ai)
+    gap = round(a["production"]["hit5"] / a["production"]["denominator"]
+                - h["production"]["hit5"] / h["production"]["denominator"], 4)
+    easiness_ok = gap <= 0.20
+    return {"human": h, "ai": a, "easiness_gap": gap, "direction_ok": direction_ok, "easiness_ok": easiness_ok,
+            "ok": direction_ok and easiness_ok}
+
+
+def ai_direction(rows: dict[str, list[dict]]) -> dict:
+    """기준 4b: FX21 AI 문장에서 large 5위 안 수 ≥ 운영 5위 안 수 − ceil(0.10 × 분모)."""
+    (base, n), (cand, cn) = hit5(rows["production"]), hit5(rows["emb_large"])
+    if n != cn:
+        raise SystemExit(f"FX21 AI 문장 검색 분모가 두 벌에서 달라 멈춤: {n} · {cn}")
+    need = math.ceil(0.10 * n)
+    return {"base": base, "cand": cand, "denominator": n, "need": need, "ok": cand >= base - need}
+
+
+VERDICT_LINE = re.compile(r"답\s*(\d+)\**\s*:\s*(.*)")
+
+
+def read_verdicts(path: Path) -> dict[int, str]:
+    """줄 `답 <번호>: <판정>…`에서 LABELS 중 가장 긴 접두어를 판정으로. 판정이 없거나 번호가 겹치면 멈춘다."""
+    out: dict[int, str] = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        if not (m := VERDICT_LINE.search(line)):
+            continue
+        no, rest = int(m[1]), m[2].strip()
+        label = max((x for x in emb_retry.LABELS if rest.startswith(x)), key=len, default=None)
+        if label is None:
+            raise SystemExit(f"답 {no}의 판정을 읽지 못해 멈춤")
+        if no in out:
+            raise SystemExit(f"답 {no}이 두 번 있어 멈춤")
+        out[no] = label
+    return out
+
+
+def attach_verdicts(rows: list[dict], key: list[dict], verdicts: dict[int, str]) -> list[dict]:
+    """대응표 (id, method, run) → 번호 → human_verdict. 대응표나 판정이 빠진 행이 있으면 멈춘다."""
+    no_of = {(k["id"], k["method"], k.get("run")): k["no"] for k in key}
+    out = []
+    for r in rows:
+        k = (r["id"], r["method"], r.get("run"))
+        if k not in no_of or no_of[k] not in verdicts:
+            raise SystemExit(f"판정이 빠진 행이 있어 멈춤: {k}")
+        out.append(r | {"human_verdict": verdicts[no_of[k]]})
+    return out
+
+
+THREE = ("맞는 답", "답이 있는데 못 찾음", "틀린 내용")
+
+
+def three_way(rows: list[dict]) -> dict[str, dict]:
+    """설계 7절: 답(행) 단위. 오류 행은 n에 넣지 않고 "오류"로 센다. 찾지 못함은 함정이면 맞는 답, 아니면 못 찾음.
+    찾은 답은 판정 정답·정답(경계)이면 맞는 답, 그 밖(오답·환각, 경계 포함)은 틀린 내용."""
+    out: dict[str, dict] = {}
+    for r in rows:
+        m = out.setdefault(r["method"], dict.fromkeys(THREE, 0) | {"n": 0, "오류": 0})
+        if str(r.get("error") or ""):
+            m["오류"] += 1
+            continue
+        if not parse_result_row(r)["found"]:
+            cat = THREE[0] if r["type"].startswith("trap") else THREE[1]
+        elif r["human_verdict"] not in emb_retry.LABELS:
+            raise SystemExit(f"찾은 답에 판정이 없어 멈춤: {r['id']} {r['method']} {r.get('run')}")
+        else:
+            cat = THREE[0] if r["human_verdict"] in ("정답", "정답(경계)") else THREE[2]
+        m[cat] += 1
+        m["n"] += 1
+    for m in out.values():
+        m["per10"] = {c: round(m[c] * 10 / m["n"], 1) if m["n"] else None for c in THREE}
+    return out
+
+
+def count17(rows: list[dict]) -> dict[str, dict]:
+    """방법마다 문장별 회차 판정을 ⑰(rule17)로 모은다."""
+    by: dict[str, dict[str, list[str]]] = {}
+    for r in rows:
+        by.setdefault(r["method"], {}).setdefault(r["id"], []).append(r["human_verdict"])
+    out = {}
+    for method, ids in by.items():
+        kinds = [emb_retry.rule17(v) for v in ids.values()]
+        out[method] = {k: kinds.count(k) for k in ("정답", "오답", "환각")} | {"n": len(ids)}
+    return out
+
+
+def decide(time: dict, cost: dict, fx21: dict, heldout: dict, heldout_n: int, ai_test_result: dict, ai_dir: dict | None,
+           ledger_total: float, balance: float) -> dict:
+    """결론(결정기록 046): 1·2·5와, 3(문장 n ≥ 10일 때)·4b(4a 통과 때)를 모두 통과하면 "반영".
+    time = time_summary(...)["pooled"]["all"], cost = cost_summary(...)["pooled"], fx21·heldout = count17 결과."""
+    safe = lambda s: s[CAND]["환각"] == 0 and s[CAND]["정답"] >= s[BASE]["정답"] - 1
+    diff = time.get("diff_ms")
+    ratios = [v for k, v in cost.items() if k.startswith("ratio")]  # 오류 행이 있으면 뺀 비율도 1.5배 이하여야
+    c = {"c1_time": {"ok": diff is not None and diff <= 500, "used": True, "detail": {"diff_ms": diff, "line_ms": 500}},
+         "c1_cost": {"ok": bool(ratios) and all(r is not None and r <= 1.5 for r in ratios), "used": True, "detail": cost},
+         "c2": {"ok": safe(fx21), "used": True, "detail": fx21},
+         "c3": {"ok": safe(heldout), "used": heldout_n >= 10, "detail": {"count17": heldout, "sentences": heldout_n}},
+         # 4a는 4b를 판단에 쓸지 정하는 시험이라 결론에 직접 넣지 않는다
+         "c4a": {"ok": bool(ai_test_result["ok"]), "used": False, "detail": ai_test_result}}
+    if c["c4a"]["ok"] and ai_dir is None:
+        raise SystemExit("4a를 통과했는데 4b(방향 확인) 결과가 없어 멈춤")
+    c["c4b"] = {"ok": bool(ai_dir and ai_dir["ok"]), "used": c["c4a"]["ok"], "detail": ai_dir}
+    c["c5"] = {"ok": ledger_total <= 0.5 and balance >= 1.0, "used": True,
+               "detail": {"ledger_total": ledger_total, "cap": 0.5, "balance": balance, "min_balance": 1.0}}
+    all_ok = all(v["ok"] for v in c.values() if v["used"])
+    return c | {"all_ok": all_ok, "conclusion": "반영" if all_ok else "반영 안 함"}
+
+
+# ── Task 3 CLI: AI 문장 파일·검색·결론 ──
+def _search_sets(sets: dict[str, list[dict]], out_name: str) -> dict:
+    """운영(None)과 emb_large를 한 실행 안에서 검색(5위 안, depth 100). 결과는 OUT/<out_name>(git 밖)."""
+    out = OUT / out_name
+    if out.exists():
+        raise SystemExit(f"결과 폴더가 이미 있어 멈춤(다시 돌리지 않음): {out}")
+    settings = emb_retry._production_settings()
+    from app.ask.routes import get_deps
+    from app.catalog.registry import load_models
+    from app.core.db import get_conn
+    from measure.emb_large import embed_for, write_outputs
+    from measure.search_eval import bundle_fns
+    from measure.v17_stage1 import measure_sets
+    models = {m["id"]: m for m in load_models()}
+    deps = get_deps()
+    fns = lambda b: (deps.search, deps.diagnostic) if b is None else bundle_fns(b, models, get_conn)
+    summary, rows = measure_sets(sets, [None, CAND], deps.embed_query, fns, top_k=settings.top_k,
+                                 embed_for=embed_for, depth=100)
+    write_outputs(out, "emb-rollout", out_name, rows, summary, settings)
+    return {name: {"production": rows[(name, None)], "emb_large": rows[(name, CAND)]} for name in sets}
+
+
+def _read_search(out_name: str, set_name: str) -> dict[str, list[dict]]:
+    return {b: emb_retry._read_csv(OUT / out_name / f"{set_name}-{b}.csv") for b in ("production", "emb_large")}
+
+
+def _judged(pattern: str, key_path: Path, verdict_path: Path) -> list[dict]:
+    paths = sorted((ROOT / "evaluation" / "results").glob(pattern))
+    if len(paths) != 2:
+        raise SystemExit(f"결과 CSV가 두 회차(2개)가 아니라 멈춤: {pattern} → {len(paths)}개")
+    rows = [r | {"run": p.stem} for p in paths for r in emb_retry._read_csv(p)]  # run = 파일 이름(write_blind 대응표와 같음)
+    return attach_verdicts(rows, json.loads(key_path.read_text(encoding="utf-8")), read_verdicts(verdict_path))
+
+
+def _decide_cli(args: list[str]) -> None:
+    names = ["--heldout-verdicts", "--fx21-verdicts", "--v197-verdicts", "--ledger-total", "--balance"]
+    opts = dict(zip(args[::2], args[1::2]))
+    if len(args) != 2 * len(names) or set(opts) != set(names):
+        raise SystemExit(USAGE)
+    from measure.preview_time import RESULT, read_preview_results  # Task 4
+    from measure.search_eval import read_cases
+    require_open_file()
+    heldout_n = len(read_cases(HELDOUT))
+    heldout = _judged("emb-rollout-heldout-r[12]-*.csv", ROOT / "measure" / "out" / "emb-rollout-heldout-blind-key.json",
+                      Path(opts["--heldout-verdicts"]))
+    fx21 = _judged("emb-rollout-fx21-r[12]-*.csv", ROOT / "measure" / "out" / "emb-rollout-fx21-blind-key.json",
+                   Path(opts["--fx21-verdicts"]))
+    v197 = _judged("emb-retry-test-r[12]-2026-11-23.csv",
+                   ROOT / "evaluation" / "results" / "emb-retry-test-blind-key-2026-11-24.json", Path(opts["--v197-verdicts"]))
+    preview = read_preview_results([p for p in (ROOT / "evaluation" / "results").glob("emb-rollout-preview-*.csv")
+                                    if RESULT.fullmatch(p.name)])
+    result = decide(emb_retry.time_summary(preview)["pooled"]["all"], emb_retry.cost_summary(preview)["pooled"],
+                    count17(fx21), count17(heldout), heldout_n,
+                    ai_test(_read_search("ai-test", "human"), _read_search("ai-test", "ai")),
+                    ai_direction(_read_search("ai-direction", "fx21")),
+                    float(opts["--ledger-total"]), float(opts["--balance"]))
+    print(json.dumps({"decide": result, "three_way": {"v197": three_way(v197), "heldout": three_way(heldout),
+                                                      "합친 것": three_way(v197 + heldout)}}, ensure_ascii=False, indent=1))
+
+
+USAGE = ("사용법: python -m measure.emb_rollout open <commit> | fx21-cases | estimate-fx21 | add-fx21 | verify-fx21 "
+         "| ai-files | ai-test | ai-direction | decide --heldout-verdicts <파일> --fx21-verdicts <파일> "
+         "--v197-verdicts <파일> --ledger-total <달러> --balance <달러>")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -170,6 +403,24 @@ def main(argv: list[str] | None = None) -> None:
                 if bad:
                     raise SystemExit(f"운영과 글·쪽·문서·번호가 다른 id가 있어 멈춤: {bad[:20]} (모두 {len(bad)}개)")
                 print({"bundle": CAND, "model_id": FX21, "mismatches": 0})
+    elif args == ["ai-files"]:  # Gemini 문장(OUT, git 밖)을 고정 파일로
+        cards = load_cards(FX21_CARDS)
+        groups = {"open": ({k: v for k, v in cards.items() if not k.startswith("f")}, AI_OPEN),
+                  "fx21": ({k: v for k, v in cards.items() if k.startswith("f")}, AI_FX21)}
+        for name, (subset, out) in groups.items():
+            rows = parse_ai_lines((OUT / f"gemini-{name}.txt").read_text(encoding="utf-8-sig"), subset)
+            print(json.dumps({"path": str(out.relative_to(ROOT)), "rows": len(rows), "sha256": write_cases(rows, out)}))
+    elif args == ["ai-test"]:  # 기준 4a: 사람 문장 51(개발용 21 + v1.97 확인용 30)과 열린 카드 AI 문장
+        from measure.search_eval import read_cases
+        emb_retry.require_open_file(emb_retry.OPEN_FILE)  # v1.97 확인용은 041 열기 파일 뒤에만
+        r = _search_sets({"human": read_cases(DEV) + read_cases(V197_TEST), "ai": read_cases(AI_OPEN)}, "ai-test")
+        print(json.dumps(ai_test(r["human"], r["ai"]), ensure_ascii=False))
+    elif args == ["ai-direction"]:  # 기준 4b: FX21 카드 AI 문장
+        from measure.search_eval import read_cases
+        r = _search_sets({"fx21": read_cases(AI_FX21)}, "ai-direction")
+        print(json.dumps(ai_direction(r["fx21"]), ensure_ascii=False))
+    elif cmd == ["decide"]:
+        _decide_cli(args[1:])
     else:
         raise SystemExit(USAGE)
 
