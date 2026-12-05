@@ -2,7 +2,7 @@
 
 설계 `docs/superpowers/specs/2026-12-04-embedding-large-rollout-design.md` 6절, 계획 Task 2·3·5, 결정기록 046.
 CLI: python -m measure.emb_rollout open <commit> | fx21-cases | estimate-fx21 | add-fx21 | verify-fx21
-     | ai-files | ai-test | ai-direction | decide --heldout-verdicts … --balance <달러>
+     | ai-files | ai-test | ai-direction | preview-summary <결과 6개> | decide --heldout-verdicts … --balance <달러>
 - 남은 사람 문장은 열기 파일(결정기록 046 커밋 해시)이 있을 때만 읽는다
 - 화면에는 행 수·해시·숫자만 찍는다(문장·답 글·설명서 글은 찍지 않음)
 """
@@ -374,7 +374,7 @@ def _decide_cli(args: list[str]) -> None:
 
 
 USAGE = ("사용법: python -m measure.emb_rollout open <commit> | fx21-cases | estimate-fx21 | add-fx21 | verify-fx21 "
-         "| ai-files | ai-test | ai-direction | decide --heldout-verdicts <파일> --fx21-verdicts <파일> "
+         "| ai-files | ai-test | ai-direction | preview-summary <결과 6개> | decide --heldout-verdicts <파일> --fx21-verdicts <파일> "
          "--v197-verdicts <파일> --ledger-total <달러> --balance <달러>")
 
 
@@ -419,6 +419,11 @@ def main(argv: list[str] | None = None) -> None:
         from measure.search_eval import read_cases
         r = _search_sets({"fx21": read_cases(AI_FX21)}, "ai-direction")
         print(json.dumps(ai_direction(r["fx21"]), ensure_ascii=False))
+    elif cmd == ["preview-summary"]:  # 미리보기 결과 6개 → 시간·비용(기준 1)
+        from measure.preview_time import read_preview_results
+        preview = read_preview_results([Path(p) for p in args[1:]])
+        print(json.dumps({"time": emb_retry.time_summary(preview), "cost": emb_retry.cost_summary(preview)},
+                         ensure_ascii=False, indent=1))
     elif cmd == ["decide"]:
         _decide_cli(args[1:])
     else:
