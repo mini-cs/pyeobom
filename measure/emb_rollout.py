@@ -430,12 +430,12 @@ def apply_embeddings(conn, new: dict[int, str], expected_ids: set[int]) -> int:
     return changed
 
 
-def restore(conn, backup: Path, sha256: str) -> int:
-    """백업 해시가 같을 때만 그 임베딩으로 되돌린다."""
+def restore(conn, backup: Path, sha256: str, expected_ids: set[int]) -> int:
+    """백업 해시가 같을 때만 그 임베딩으로 되돌린다. expected_ids = 지금 운영 chunks의 id 전부.
+    백업 뒤 더해지거나 빠진 행이 있으면 DB에 손대기 전에 멈춘다(apply_embeddings의 id 검사)."""
     if hashlib.sha256(backup.read_bytes()).hexdigest() != sha256:
         raise SystemExit("백업 파일 해시가 달라 멈춤")
-    rows = _read_jsonl(backup)
-    return apply_embeddings(conn, rows, set(rows))
+    return apply_embeddings(conn, _read_jsonl(backup), expected_ids)
 
 
 def _vector_text(v: list[float]) -> str:
@@ -479,7 +479,9 @@ def _rollout_cli(args: list[str]) -> None:
             print(json.dumps({"rows": apply_embeddings(conn, new, ids), "time": _kst()}))
         elif cmd == "rollout-restore":
             sha = next(a for a in args[1:] if a != "--user-approved")
-            print(json.dumps({"rows": restore(conn, BACKUP_FILE, sha), "time": _kst()}))
+            ids = {r[0] for r in conn.execute("SELECT id FROM chunks").fetchall()}
+            conn.commit()
+            print(json.dumps({"rows": restore(conn, BACKUP_FILE, sha, ids), "time": _kst()}))
         else:
             raise SystemExit(USAGE)
 
