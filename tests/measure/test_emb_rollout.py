@@ -186,3 +186,177 @@ def test_add_model_rows_nothing_to_add_stops(monkeypatch):
     with pytest.raises(SystemExit):
         add_model_rows(FX21, conn=conn, embed=lambda texts, **kw: pytest.fail("임베딩하면 안 됨"))
     assert conn.log == []
+
+
+# ── Task 3: 판단 계산 ──
+def _late(name):  # 부를 때 찾는다: 아직 없는 이름 하나가 이 파일의 다른 테스트까지 막지 않게
+    return lambda *a, **kw: getattr(emb_rollout, name)(*a, **kw)
+
+
+(ai_direction, ai_test, count17, decide, load_cards, parse_ai_lines, read_verdicts,
+ three_way) = map(_late, ["ai_direction", "ai_test", "count17", "decide", "load_cards", "parse_ai_lines", "read_verdicts",
+                          "three_way"])
+
+
+def test_load_cards_trap_card_21():
+    cards = load_cards()
+    assert len(cards) == 22 and cards["21"]["type"] == "trap" and cards["21"]["expected_ref"] == ""
+    assert "chunk:300" in cards["1"]["expected_ref"].split("|") and cards["1"]["type"] == "paraphrase"
+
+
+def test_load_cards_reads_fx21_cards(tmp_path):  # 계획 목록 밖: FX21 카드 파일 읽기
+    path = tmp_path / "fx21.json"
+    path.write_text(json.dumps([{"card": "f1", "model_id": FX21, "expected_ref": "manual:50", "text": "가짜 카드"}]),
+                    encoding="utf-8")
+    assert load_cards(path)["f1"] == {"model_id": FX21, "expected_ref": "manual:50", "type": "paraphrase"}
+
+
+TWO = {"1": {"model_id": "washer-lg-fx25", "expected_ref": "manual:43", "type": "paraphrase"},
+       "21": {"model_id": "aircon-lg-sq06fa1wds", "expected_ref": "", "type": "trap"}}
+
+
+def test_parse_ai_lines_ok():
+    text = "\n".join(f"{c}\t가짜 문장 {c}-{k}" for c in ("1", "21") for k in range(3)) + "\n\n"
+    rows = parse_ai_lines(text, TWO)
+    assert len(rows) == 6 and [r["id"] for r in rows[:3]] == ["ai1-1", "ai1-2", "ai1-3"]
+    assert list(rows[0]) == HELDOUT_COLUMNS and rows[0]["respondent"] == "gemini"
+    assert rows[3]["type"] == "trap" and rows[3]["expected_ref"] == "" and rows[3]["expected_found"] == "false"
+
+
+def test_parse_ai_lines_wrong_count_stops():
+    text = "\n".join(f"{c}\t가짜 문장 {k}" for c in ("1", "21") for k in range(3 if c == "1" else 2))
+    with pytest.raises(SystemExit):
+        parse_ai_lines(text, TWO)
+
+
+def test_parse_ai_lines_unknown_card_stops():
+    text = "\n".join(f"{c}\t가짜 문장 {k}" for c in ("1", "21") for k in range(3)) + "\n9\t가짜 문장"
+    with pytest.raises(SystemExit):
+        parse_ai_lines(text, TWO)
+    with pytest.raises(SystemExit):  # 빈 문장
+        parse_ai_lines("\n".join(f"{c}\t{'' if (c, k) == ('1', 0) else '가짜'}" for c in ("1", "21") for k in range(3)), TWO)
+
+
+def _hits(hit, n):
+    return [{"rank": 1}] * hit + [{"rank": None}] * (n - hit)
+
+
+def _ai(human_base, human_cand, ai_base, ai_cand):
+    return ai_test({"production": _hits(*human_base), "emb_large": _hits(*human_cand)},
+                   {"production": _hits(*ai_base), "emb_large": _hits(*ai_cand)})
+
+
+def test_ai_test_pass():
+    r = _ai((13, 26), (21, 26), (40, 63), (50, 63))
+    assert r["direction_ok"] and r["easiness_ok"] and r["ok"]
+    assert r["ai"]["production"]["rate"] == 0.6349 and r["human"]["production"]["rate"] == 0.5
+
+
+def test_ai_test_too_easy_fails():
+    r = _ai((13, 26), (21, 26), (60, 63), (62, 63))
+    assert r["direction_ok"] and not r["easiness_ok"] and not r["ok"]
+
+
+def test_ai_test_zero_direction_counts_as_different():
+    r = _ai((13, 26), (21, 26), (40, 63), (40, 63))
+    assert not r["direction_ok"] and not r["ok"]
+
+
+def test_ai_direction_10pp_rounds_up():
+    assert ai_direction({"production": _hits(10, 18), "emb_large": _hits(8, 18)})["ok"]
+    r = ai_direction({"production": _hits(10, 18), "emb_large": _hits(7, 18)})
+    assert r["need"] == 2 and not r["ok"]
+
+
+def test_read_verdicts_parses_notes(tmp_path):
+    path = tmp_path / "v.md"
+    path.write_text("# 판정\n- **답 558**: 정답(경계) (메모)\n답 120: 환각\n", encoding="utf-8")
+    assert read_verdicts(path) == {558: "정답(경계)", 120: "환각"}
+    path.write_text("답 1: 모름\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        read_verdicts(path)
+    path.write_text("답 1: 정답\n답 1: 오답\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        read_verdicts(path)
+
+
+def _row(method="m0", found=True, type_="paraphrase", verdict="정답", error="", id_="a", run="r1"):
+    return {"id": id_, "method": method, "run": run, "found": str(found), "type": type_, "human_verdict": verdict, "error": error}
+
+
+def test_three_way_trap_not_found_is_correct():
+    r = three_way([_row(found=False, type_="trap", verdict="")])["m0"]
+    assert (r["맞는 답"], r["답이 있는데 못 찾음"], r["틀린 내용"], r["n"]) == (1, 0, 0, 1)
+
+
+def test_three_way_nontrap_not_found_is_missed():
+    r = three_way([_row(found=False, verdict=""), _row(id_="b")])["m0"]
+    assert (r["맞는 답"], r["답이 있는데 못 찾음"], r["n"]) == (1, 1, 2) and r["per10"]["답이 있는데 못 찾음"] == 5.0
+
+
+def test_three_way_found_wrong_is_wrong():
+    r = three_way([_row(verdict="오답(경계)"), _row(verdict="환각", id_="b"), _row(verdict="정답(경계)", id_="c")])["m0"]
+    assert (r["맞는 답"], r["틀린 내용"], r["n"]) == (1, 2, 3)
+
+
+def test_three_way_excludes_error_rows():
+    r = three_way([_row(error="SERVICE_UNAVAILABLE", found=False, verdict=""), _row(id_="b")])["m0"]
+    assert r["오류"] == 1 and r["n"] == 1 and r["맞는 답"] == 1
+
+
+def test_count17_two_runs():
+    rows = [_row(verdict="정답"), _row(verdict="정답(경계)", run="r2"),
+            _row(verdict="정답", id_="b"), _row(verdict="환각(경계)", id_="b", run="r2")]
+    assert count17(rows)["m0"] == {"정답": 1, "오답": 0, "환각": 1, "n": 2}
+
+
+def _v17(base_ok, cand_ok, cand_halluc=0, n=10):
+    return {"m0": {"정답": base_ok, "오답": n - base_ok, "환각": 0, "n": n},
+            "emb_large": {"정답": cand_ok, "오답": n - cand_ok - cand_halluc, "환각": cand_halluc, "n": n}}
+
+
+def _decide(**kw):
+    args = {"time": {"diff_ms": 100.0}, "cost": {"ratio": 1.1}, "fx21": _v17(8, 8), "heldout": _v17(10, 10, n=12),
+            "heldout_n": 12, "ai_test_result": {"ok": True}, "ai_dir": {"ok": True}, "ledger_total": 0.3, "balance": 1.5} | kw
+    return decide(**args)
+
+
+def test_decide_all_pass_is_rollout():  # 계획 목록 밖: 기본(모두 통과)이 "반영"인지
+    r = _decide()
+    assert r["all_ok"] and r["conclusion"] == "반영"
+
+
+def test_decide_time_line_500():
+    assert _decide(time={"diff_ms": 500.0})["c1_time"]["ok"]
+    r = _decide(time={"diff_ms": 500.1})
+    assert not r["c1_time"]["ok"] and not r["all_ok"] and r["conclusion"] == "반영 안 함"
+
+
+def test_decide_fx21_minus_one():
+    assert _decide(fx21=_v17(8, 7))["c2"]["ok"]
+    assert not _decide(fx21=_v17(8, 6))["c2"]["ok"]
+    assert not _decide(fx21=_v17(8, 8, cand_halluc=1))["c2"]["ok"]
+
+
+def test_decide_heldout_under_10_not_used():
+    r = _decide(heldout=_v17(6, 3, n=9), heldout_n=9)
+    assert r["c3"]["used"] is False and not r["c3"]["ok"] and r["all_ok"]
+    assert _decide(heldout=_v17(6, 3, n=12))["all_ok"] is False
+
+
+def test_decide_c4b_not_used_when_c4a_fails():
+    r = _decide(ai_test_result={"ok": False}, ai_dir={"ok": False})
+    assert r["c4b"]["used"] is False and r["all_ok"]
+    assert _decide(ai_dir={"ok": False})["all_ok"] is False
+
+
+def test_decide_budget_and_balance():
+    assert _decide(ledger_total=0.5)["c5"]["ok"]
+    assert not _decide(ledger_total=0.51)["c5"]["ok"]
+    assert not _decide(balance=0.99)["c5"]["ok"]
+
+
+def test_decide_cost_ratio_line():  # 계획 목록 밖: 비용 1.5배(오류 뺀 비율이 있으면 그것도)
+    assert _decide(cost={"ratio": 1.5})["c1_cost"]["ok"]
+    assert not _decide(cost={"ratio": 1.51})["c1_cost"]["ok"]
+    assert not _decide(cost={"ratio": 1.2, "ratio_without_errors": 1.6})["c1_cost"]["ok"]
