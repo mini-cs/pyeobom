@@ -31,3 +31,7 @@
 
 - 대응표 파일은 Windows에서 CRLF로 쓰임(줄 끝 289개·241개가 모두 CRLF, 따로 떨어진 CR 없음). 파일 바이트 그대로의 SHA-256은 heldout `36897f9779938300ce4df2dc3ab9995451582082c38039b2df089979c11f42f7` · fx21 `51c8ddef05870bf9acbd075e4271be8fd2cf4f2662be6f88586787b4f190c56a`(2026-11-24 v1.97 대응표 해시 덧붙임과 같은 사정)
 - 결과 CSV: `evaluation/results/emb-rollout-heldout-r1-2026-12-05.csv`·`r2`(각 24행), `evaluation/results/emb-rollout-fx21-r1-2026-12-05.csv`·`r2`(각 20행), 오류 행 0
+
+## 다음 후보
+
+- Gemini 임베딩(gemini-embedding-001 · gemini-embedding-2): v2.2에 넣지 않고 다음 후보로만 둔다(사용자 결정 (230), 3차 전 일정(되묻기·OCR)을 보고 다시 판단). 하게 되면 별도 설계·측정으로, 조건은 유료 등급만(무료 등급은 v1.96 설계 4절 E 사용자 결정으로 뺌) · AI 문장은 Gemini가 아닌 AI나 사람 문장만(같은 회사 쪽 편향, 설계 6절 기준 4a와 같은 이유) · 서버 시간 다시 측정(질문 임베딩과 답변 회사가 달라짐)
