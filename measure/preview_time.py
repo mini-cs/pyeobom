@@ -64,6 +64,8 @@ def make_client(urls: dict[str, str], post, seen: list) -> Callable[[str, dict],
 
 def check_modes(seen: list[tuple[str, str | None]]) -> None:
     """미리보기 large 배포가 환경 변수가 빠져 small로 답하는 것 등을 막는다(Review Focus 2)."""
+    if missing := [m for m in METHODS if m not in {s[0] for s in seen}]:  # 한 배포가 모두 오류(예: 매번 500)면 확인할 응답이 없음
+        raise SystemExit(f"정상 응답이 하나도 없는 방법이 있어 멈춤: {missing}")
     if bad := sorted({(m, b) for m, b in seen if EXPECTED_BUNDLE.get(m, "?") != b}, key=str):
         raise SystemExit(f"응답의 search_bundle이 방법과 맞지 않아 멈춤: {bad}")
 
