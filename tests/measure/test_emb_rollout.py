@@ -371,3 +371,91 @@ def test_attach_verdicts_by_id_method_run():  # 계획 목록 밖: 대응표 (id
         emb_rollout.attach_verdicts(rows, key, {101: "정답"})
     with pytest.raises(SystemExit):
         emb_rollout.attach_verdicts(rows + [_row(run="r2", verdict="")], key, {101: "정답", 102: "환각"})
+
+
+# ── Task 5: 반영 도구(운영 chunks 임베딩 바꾸기·되돌리기) ──
+def test_backup_refuses_existing(tmp_path):
+    out = tmp_path / "backup.jsonl"
+    sha = emb_rollout.backup_embeddings([(1, "[0.1,0.2]"), (2, "[0.3,0.4]")], out)
+    assert sha == hashlib.sha256(out.read_bytes()).hexdigest()
+    assert [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()] == [
+        {"id": 1, "embedding": "[0.1,0.2]"}, {"id": 2, "embedding": "[0.3,0.4]"}]
+    with pytest.raises(SystemExit):
+        emb_rollout.backup_embeddings([(1, "[9]")], out)
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == sha
+
+
+def test_plan_reuses_same_text_only():
+    production = [BundleChunk(1, "manual-a", 3, "같은 글"), BundleChunk(2, "manual-a", 4, "운영 글"), BundleChunk(3, "guide-b", None, "새 글")]
+    bundle = {1: (BundleChunk(1, "manual-a", 3, "같은 글"), "[0.1]"), 2: (BundleChunk(2, "manual-a", 4, "다른 글"), "[0.2]")}
+    reuse, todo = emb_rollout.plan_new_embeddings(production, bundle)
+    assert reuse == {1: "[0.1]"} and [c.id for c in todo] == [2, 3]
+
+
+class _UpdateConn:
+    def __init__(self, rowcount=None):
+        self.log, self.rowcount = [], rowcount or {}
+
+    def transaction(self):
+        conn = self
+
+        class Tx:
+            def __enter__(self):
+                conn.log.append("begin")
+
+            def __exit__(self, exc_type, *a):
+                conn.log.append("rollback" if exc_type else "commit")
+                return False
+        return Tx()
+
+    def cursor(self):
+        conn = self
+
+        class Cur:
+            rowcount = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, sql, params):
+                conn.log.append(("update", params[1]))
+                self.rowcount = conn.rowcount.get(params[1], 1)
+        return Cur()
+
+
+def test_apply_embeddings_ids_mismatch_stops_before_db():
+    conn = _UpdateConn()
+    with pytest.raises(SystemExit):
+        emb_rollout.apply_embeddings(conn, {1: "[0.1]"}, {1, 2})
+    assert conn.log == []
+
+
+def test_apply_embeddings_rolls_back_on_count_mismatch():
+    conn = _UpdateConn(rowcount={2: 0})
+    with pytest.raises(Exception):
+        emb_rollout.apply_embeddings(conn, {1: "[0.1]", 2: "[0.2]"}, {1, 2})
+    assert conn.log[0] == "begin" and conn.log[-1] == "rollback"
+    ok = _UpdateConn()
+    assert emb_rollout.apply_embeddings(ok, {1: "[0.1]", 2: "[0.2]"}, {1, 2}) == 2 and ok.log[-1] == "commit"
+
+
+def test_restore_hash_mismatch_stops(tmp_path):
+    out = tmp_path / "backup.jsonl"
+    sha = emb_rollout.backup_embeddings([(1, "[0.1]")], out)
+    conn = _UpdateConn()
+    with pytest.raises(SystemExit):
+        emb_rollout.restore(conn, out, "0" * 64)
+    assert conn.log == []
+    assert emb_rollout.restore(conn, out, sha) == 1 and conn.log == ["begin", ("update", 1), "commit"]
+
+
+@pytest.mark.parametrize("argv", [["rollout-apply"], ["rollout-restore", "0" * 64]])
+def test_rollout_apply_requires_user_approved_flag(monkeypatch, argv):
+    import ingest.__main__ as ingest_main
+    monkeypatch.setattr(ingest_main, "load_env", lambda: pytest.fail("DB 설정을 읽으면 안 됨"))
+    with pytest.raises(SystemExit) as e:
+        emb_rollout.main(argv)
+    assert "--user-approved" in str(e.value)
