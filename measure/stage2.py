@@ -216,6 +216,11 @@ def main() -> None:
             raise SystemExit("확인용 P 세트는 3단계 전까지 열지 않는다")
         from measure import emb_retry
         emb_retry.require_open_file(emb_retry.OPEN_FILE)
+    if "heldout" in Path(args.cases).name:  # v2.2 남은 사람 문장: 열기 파일(결정기록 046)이 있을 때만
+        if not args.open_test_set:
+            raise SystemExit("남은 사람 문장은 --open-test-set과 열기 파일이 있어야 연다")
+        from measure import emb_rollout
+        emb_rollout.require_open_file(emb_rollout.OPEN_FILE)
 
     from ingest.__main__ import load_env
     load_env()

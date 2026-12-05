@@ -47,36 +47,36 @@ def _full_commit(commit: str, repo: Path) -> str:
     return r.stdout.strip()
 
 
-def _require_041(full: str, repo: Path) -> None:
-    """그 커밋에 결정기록 041이 들어 있어야 한다(041 앞 커밋으로 확인용을 열지 않게)."""
-    if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{full}:{ADR041}"], capture_output=True).returncode != 0:
-        raise SystemExit(f"그 커밋에 결정기록 041이 없어 멈춤: {full}")
+def _require_adr(full: str, repo: Path, record: str = "041", adr: str = ADR041) -> None:
+    """그 커밋에 결정기록(기본 041)이 들어 있어야 한다(결정기록 앞 커밋으로 세트를 열지 않게)."""
+    if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{full}:{adr}"], capture_output=True).returncode != 0:
+        raise SystemExit(f"그 커밋에 결정기록 {record}이 없어 멈춤: {full}")
 
 
-def write_open_file(commit: str, path: Path = OPEN_FILE) -> Path:
+def write_open_file(commit: str, path: Path = OPEN_FILE, *, record: str = "041", adr: str = ADR041) -> Path:
     if path.exists():
         raise SystemExit(f"열기 파일이 이미 있어 멈춤(덮어쓰지 않음): {path}")
     full = _full_commit(commit, ROOT)
-    _require_041(full, ROOT)
+    _require_adr(full, ROOT, record, adr)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as f:
-        json.dump({"decision_record": "041", "commit": full,
+        json.dump({"decision_record": record, "commit": full,
                    "written_at": datetime.datetime.now().isoformat(timespec="seconds")}, f, ensure_ascii=False)
     return path
 
 
-def require_open_file(path: Path = OPEN_FILE, *, repo: Path = ROOT) -> dict:
-    """확인용 세트를 읽기 전 관문: 파일이 있고, 041 커밋이 저장소에 있고 HEAD의 조상일 때만 통과."""
+def require_open_file(path: Path = OPEN_FILE, *, repo: Path = ROOT, record: str = "041", adr: str = ADR041) -> dict:
+    """세트를 읽기 전 관문: 파일이 있고, 결정기록(기본 041) 커밋이 저장소에 있고 HEAD의 조상일 때만 통과."""
     if not path.exists():
-        raise SystemExit(f"4단계 열기 파일이 없어 확인용 세트를 열지 않음: {path}")
+        raise SystemExit(f"열기 파일이 없어 세트를 열지 않음: {path}")
     data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("decision_record") != "041":
-        raise SystemExit("열기 파일의 결정기록이 041이 아니라 멈춤")
+    if data.get("decision_record") != record:
+        raise SystemExit(f"열기 파일의 결정기록이 {record}이 아니라 멈춤")
     commit = str(data.get("commit", ""))
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise SystemExit(f"열기 파일의 커밋이 40자 해시가 아니라 멈춤: {commit}")
     full = _full_commit(commit, repo)
-    _require_041(full, repo)
+    _require_adr(full, repo, record, adr)
     if subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", full, "HEAD"]).returncode != 0:
         raise SystemExit(f"열기 파일의 커밋이 HEAD의 조상이 아니라 멈춤: {full}")
     return data
