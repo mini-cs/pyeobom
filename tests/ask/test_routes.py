@@ -228,3 +228,23 @@ def test_debug_has_search_bundle(client_with_fake, monkeypatch):
     assert "search_bundle" in r and r["search_bundle"] is None
     assert "search_bundle" not in client_with_fake.post("/api/ask", json=OK_BODY).json()
     routes.get_settings.cache_clear()
+
+
+def test_get_deps_bundle_with_refine_raises(monkeypatch):  # 사용자 결정 (226) (가): 다듬기 두 질문 검색이 운영 조각을 large로 찾지 않게
+    import contextlib
+
+    import app.ask.routes as routes
+    from app.answer.refine import RefineResult
+    monkeypatch.setattr(routes, "get_conn", lambda: contextlib.nullcontext(_Conn()))
+    monkeypatch.setattr(routes, "refine_question", lambda *a, **kw: RefineResult("x", False, "same"))
+    monkeypatch.setenv("REFINE_MODEL", "gpt-6-luna")
+    monkeypatch.delenv("SEARCH_MODE", raising=False)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.setenv("SEARCH_BUNDLE", "emb_large")
+    routes.get_settings.cache_clear()
+    with pytest.raises(ValueError):
+        routes.get_deps()
+    monkeypatch.delenv("SEARCH_BUNDLE")
+    routes.get_settings.cache_clear()
+    assert routes.get_deps().refine("문이 안 열려요", "washer-lg-fx25").reason == "same"  # 스위치 없으면 지금처럼 다듬기 켜짐
+    routes.get_settings.cache_clear()
