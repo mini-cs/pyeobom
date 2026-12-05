@@ -146,3 +146,85 @@ def test_get_deps_wires_dual_search(monkeypatch):
     d.search_queries("washer-a", [[0.1], [0.2]], 5)
     assert calls == [("conn", "washer-a", [[0.1], [0.2]], 5)] and "db_connect_ms" in d.timings
     assert d.embed_queries is routes.embed_texts
+
+
+# v2.2 Task 1: 미리보기 전용 실험 조각 읽기(SEARCH_BUNDLE)
+class _Conn:
+    def __init__(self):
+        self.calls = []
+
+    def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+        return self
+
+    def fetchall(self):
+        return []
+
+
+def _bundle_deps(monkeypatch, bundle="emb_large", mode=None):
+    import contextlib
+
+    import app.ask.routes as routes
+    conn = _Conn()
+    monkeypatch.setattr(routes, "get_conn", lambda: contextlib.nullcontext(conn))
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    if bundle is None:
+        monkeypatch.delenv("SEARCH_BUNDLE", raising=False)
+    else:
+        monkeypatch.setenv("SEARCH_BUNDLE", bundle)
+    if mode is None:
+        monkeypatch.delenv("SEARCH_MODE", raising=False)
+    else:
+        monkeypatch.setenv("SEARCH_MODE", mode)
+    routes.get_settings.cache_clear()
+    return routes.get_deps(), conn
+
+
+def test_get_deps_bundle_searches_bundle_table(monkeypatch):
+    import app.ask.routes as routes
+    d, conn = _bundle_deps(monkeypatch)
+    d.search("washer-lg-fx25", [0.1], "질문", 5)
+    sql, params = conn.calls[0]
+    assert "FROM bundle_chunks" in sql and params["bundle"] == "emb_large"
+    d, conn = _bundle_deps(monkeypatch, bundle=None)
+    d.search("washer-lg-fx25", [0.1], "질문", 5)
+    assert "FROM chunks c" in conn.calls[0][0]
+    routes.get_settings.cache_clear()
+
+
+def test_get_deps_bundle_diagnostic_reads_bundle(monkeypatch):  # 계획 목록 밖: 진단 쪽도 한 벌에서 읽는지
+    import app.ask.routes as routes
+    calls = []
+    monkeypatch.setattr(routes, "fetch_manual_pages", lambda *a, **kw: calls.append(kw) or [])
+    d, _ = _bundle_deps(monkeypatch)
+    d.diagnostic("washer-lg-fx25")
+    routes.get_settings.cache_clear()
+    assert calls == [{"bundle": "emb_large"}]
+
+
+def test_get_deps_bundle_embeds_with_large(monkeypatch):
+    import app.ask.routes as routes
+    monkeypatch.setattr(routes, "embed_query", lambda text, **kw: kw)
+    monkeypatch.setattr(routes, "embed_texts", lambda texts, **kw: kw)
+    d, _ = _bundle_deps(monkeypatch)
+    routes.get_settings.cache_clear()
+    large = {"model": "text-embedding-3-large", "dimensions": 1536}
+    assert d.embed_query("질문") == large and d.embed_queries(["질문"]) == large
+
+
+def test_get_deps_bundle_requires_vector_mode(monkeypatch):
+    import app.ask.routes as routes
+    d, _ = _bundle_deps(monkeypatch, mode="hybrid")
+    routes.get_settings.cache_clear()
+    with pytest.raises(ValueError):
+        d.search("washer-lg-fx25", [0.1], "질문", 5)
+
+
+def test_debug_has_search_bundle(client_with_fake, monkeypatch):
+    import app.ask.routes as routes
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+    routes.get_settings.cache_clear()
+    r = client_with_fake.post("/api/ask?debug=true", json=OK_BODY).json()
+    assert "search_bundle" in r and r["search_bundle"] is None
+    assert "search_bundle" not in client_with_fake.post("/api/ask", json=OK_BODY).json()
+    routes.get_settings.cache_clear()

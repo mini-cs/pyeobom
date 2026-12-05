@@ -277,3 +277,24 @@ def test_latency_includes_refine_time():  # 설계 13절: latency_ms는 요청 �
 
     r = answer_question("washer-a", Q, SlowRefine().deps, S, debug=True)
     assert r["refine_ms"] >= 300 and r["latency_ms"] >= r["refine_ms"]
+
+
+# v2.2 Task 1: debug 응답의 토큰 수(미리보기 시간 측정의 질문당 비용)
+def test_debug_has_token_counts(fake):
+    def complete(messages):
+        fake.deps.timings.update(input_tokens=100, output_tokens=10)  # 실제 complete_json이 usage=timings에 더하는 것처럼
+        return fake.complete(messages)
+    d = replace(fake.deps, complete=complete)
+    r = answer_question("washer-a", "통세척", d, S, debug=True)
+    assert (r["input_tokens"], r["output_tokens"]) == (100, 10)
+
+
+def test_debug_has_rewrite_token_counts(fake):
+    from app.answer.rewrite import RewriteResult
+    fake.outputs = [VALID, VALID]
+    d = replace(fake.deps, rewrite=lambda q, h: RewriteResult("통세척 시간은?", True, "ok", {"input_tokens": 50, "output_tokens": 5}))
+    r = answer_question("washer-a", "그건 얼마나 걸려요?", d, S, debug=True,
+                        history=[{"question": "통세척은 어떻게 해요?", "answer": "통살균 코스를 선택하세요."}])
+    assert (r["rewrite_input_tokens"], r["rewrite_output_tokens"]) == (50, 5)
+    r = answer_question("washer-a", "통세척", d, S, debug=True)
+    assert (r["rewrite_input_tokens"], r["rewrite_output_tokens"]) == (0, 0)
