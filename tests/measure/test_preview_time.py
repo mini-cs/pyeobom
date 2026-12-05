@@ -121,3 +121,15 @@ def test_read_preview_results_needs_six_files(tmp_path):
         _pt().read_preview_results([tmp_path / n for n in names[:5]])
     with pytest.raises(SystemExit):
         _pt().read_preview_results([tmp_path / n for n in names] + [tmp_path / names[0]])
+
+
+@pytest.mark.parametrize("exc", [TimeoutError("timed out"), urllib.error.URLError("refused"), ConnectionResetError(),
+                                 __import__("http.client").client.RemoteDisconnected("closed")])
+def test_post_ask_network_error_is_error_row(exc):  # 사용자 결정 (226) Minor 1: 끊김·시간 초과도 오류 행으로
+    def opener(req, timeout):
+        raise exc
+    assert _pt().post_ask(URL, {}, secret=None, opener=opener) == {"error_code": f"NETWORK {type(exc).__name__}"}
+
+    def http_error(req, timeout):  # HTTPError(URLError의 하위)는 지금처럼
+        raise urllib.error.HTTPError(req.full_url, 500, "x", {}, io.BytesIO(b""))
+    assert _pt().post_ask(URL, {}, secret=None, opener=http_error) == {"error_code": "HTTP 500"}
