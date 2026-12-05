@@ -268,3 +268,19 @@ def test_stage2_refuses_test_set_without_open_file(tmp_path, monkeypatch):
     monkeypatch.setattr(emb_retry, "OPEN_FILE", tmp_path / "stage4-open.json")
     msg = _main_stops(monkeypatch, [str(tmp_path / "paraphrase_test_v197.csv"), "--label", "x", "--open-test-set"])
     assert "열기 파일" in msg
+
+
+# v2.2 Task 2: 남은 사람 문장(heldout)은 --open-test-set과 열기 파일(결정기록 046)이 모두 있어야
+def test_stage2_refuses_heldout_without_flag(tmp_path, monkeypatch):
+    import measure.emb_rollout as emb_rollout
+    (tmp_path / "open.json").write_text(f'{{"decision_record": "046", "commit": "{"f" * 40}"}}', encoding="utf-8")
+    monkeypatch.setattr(emb_rollout, "OPEN_FILE", tmp_path / "open.json")
+    msg = _main_stops(monkeypatch, [str(tmp_path / "paraphrase_heldout_v22.csv"), "--label", "x"])
+    assert "남은 사람 문장" in msg
+
+
+def test_stage2_refuses_heldout_without_open_file(tmp_path, monkeypatch):
+    import measure.emb_rollout as emb_rollout
+    monkeypatch.setattr(emb_rollout, "OPEN_FILE", tmp_path / "heldout-open.json")
+    msg = _main_stops(monkeypatch, [str(tmp_path / "paraphrase_heldout_v22.csv"), "--label", "x", "--open-test-set"])
+    assert "열기 파일" in msg
