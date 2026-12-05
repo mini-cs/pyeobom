@@ -9,6 +9,7 @@ CLI: python -m measure.preview_time --small <미리보기 주소> --large <미�
 import argparse
 import csv
 import datetime
+import http.client
 import json
 import os
 import re
@@ -38,8 +39,10 @@ def post_ask(url: str, body: dict, *, secret: str | None, opener=urllib.request.
     try:
         with opener(req, timeout=timeout) as resp:
             raw = resp.read()
-    except urllib.error.HTTPError as e:
+    except urllib.error.HTTPError as e:  # URLError의 하위라 먼저
         return {"error_code": f"HTTP {e.code}"}
+    except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+        return {"error_code": f"NETWORK {type(e).__name__}"}  # 오류 행으로 남겨 회차 결과를 잃지 않게
     client_ms = int((time.perf_counter() - start) * 1000)
     try:
         data = json.loads(raw)
