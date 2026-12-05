@@ -133,3 +133,10 @@ def test_post_ask_network_error_is_error_row(exc):  # 사용자 결정 (226) Min
     def http_error(req, timeout):  # HTTPError(URLError의 하위)는 지금처럼
         raise urllib.error.HTTPError(req.full_url, 500, "x", {}, io.BytesIO(b""))
     assert _pt().post_ask(URL, {}, secret=None, opener=http_error) == {"error_code": "HTTP 500"}
+
+
+def test_check_modes_stops_when_one_method_all_errors():  # 사용자 결정 (226) Minor 2: 방법마다 정상 응답 1개 이상
+    with pytest.raises(SystemExit):
+        _pt().check_modes([("m0", None)])
+    with pytest.raises(SystemExit):
+        _pt().check_modes([])
