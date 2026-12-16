@@ -104,7 +104,8 @@ py -3.14 -m venv .venv
 ```bash
 OPENAI_API_KEY=sk-...                                   # OpenAI API 키
 DATABASE_URL=postgresql://user:password@host/db?sslmode=require   # Neon 접속 주소
-OPENAI_EMBED_MODEL=text-embedding-3-small
+OPENAI_EMBED_MODEL=text-embedding-3-large
+OPENAI_EMBED_DIMENSIONS=1536
 OPENAI_CHAT_MODEL=gpt-6-luna
 EMBED_DIM=1536
 OPENAI_REASONING_EFFORT=low
@@ -287,9 +288,11 @@ done
 | 042 | 임베딩 large 다시 해 보기(v1.97) 결론: 채택 후보 |
 | 043 | 2차 구조와 DB 연결 규칙 |
 | 044 | 2차 모델 추가 도구 결론: 개선 |
+| 045 | AI 실수 다루는 방법 설계: 규칙 일부를 실행되는 점검으로 옮김 |
+| 046 | 임베딩 large 깊게 측정(v2.2) 측정 전 결정 |
 | 047 | 임베딩 large 깊게 측정(v2.2) 결론: 반영 |
 
-- 최종 설정을 한곳에서 보려면 015를 보면 됩니다.
+- 최종 설정을 한곳에서 보려면 015를 보면 됩니다. 임베딩은 그 뒤 047에서 `text-embedding-3-large`(1536차원)로 바뀌었습니다.
 - 2차 문서: `PRD.md`, `db.md`, 설계 `docs/superpowers/specs/2026-11-17-phase2-model-request-design.md`, 계획 `docs/superpowers/plans/2026-11-21-phase2-model-request-plan.md`
 - 그 밖의 문서: 기획서 `docs/기획서.md`, 구현 계획 `docs/superpowers/plans/2026-10-27-pyeobom-phase1.md`, 개발일지 `docs/개발일지/`, AI 실수 기록 `docs/AI-실수-기록.md`, 안정성 기록 `docs/안정성-테스트.md`
 
