@@ -15,7 +15,7 @@ from ingest import add_model
 from tests.ingest.db_rule import assert_no_ai_while_open
 
 MODEL = "washer-test-x1"
-SETTINGS = Settings(openai_api_key="", database_url="", openai_embed_model="text-embedding-3-small",
+SETTINGS = Settings(openai_api_key="", database_url="", openai_embed_model="text-embedding-3-large", openai_embed_dimensions=1536,
                     openai_chat_model="gpt-6-luna", embed_dim=1536, rewrite_model="gpt-6-luna")  # 운영 그대로
 CHUNKS = [Chunk(1, "manual-test-x1", "manual", "테스트 설명서", "https://example.com/m", 3, "세탁조 청소는 통세척 코스로 해요.", 0.1),
           Chunk(2, "guide-test-x1", "guide", "테스트 가이드", "https://example.com/g", None, "4E가 뜨면 급수를 확인해요.", 0.2)]
@@ -127,7 +127,7 @@ def test_confirm_writes_results_without_calling_network(env):
     assert "## q1" in md and "사용설명서 3쪽" in md and "> 통세척 코스" in md and "공식 해결 가이드: 테스트 가이드" in md
     # 그때 설정을 결과 옆에 남긴다(키·접속 주소 없음, 검토 지적 5)
     saved = json.loads(path.with_suffix(".settings.json").read_text(encoding="utf-8"))
-    assert saved["label"] == "after" and saved["differences"] == [] and saved["settings"]["openai_embed_model"] == "text-embedding-3-small"
+    assert saved["label"] == "after" and saved["differences"] == [] and saved["settings"]["openai_embed_model"] == "text-embedding-3-large"
     assert "openai_api_key" not in saved["settings"] and "database_url" not in saved["settings"]
     # 같은 이름으로 다시 돌리면 덮어쓰지 않는다(측정 결과 보호)
     with pytest.raises(ValueError, match="이미"):

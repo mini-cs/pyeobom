@@ -36,3 +36,5 @@ scripts/push_check_allow.tsv text eol=lf
 # v2.2 임베딩 large 깊게 측정: 설계·계획은 SHA-256을 적어 두므로 줄 끝을 LF로
 docs/superpowers/specs/2026-12-04-embedding-large-rollout-design.md text eol=lf
 docs/superpowers/plans/2026-12-04-embedding-large-rollout-plan.md text eol=lf
+evaluation/emb_rollout_fx21_cards.json text eol=lf
+evaluation/emb_rollout_gemini_prompt_*.txt text eol=lf

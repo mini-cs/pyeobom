@@ -1,0 +1,38 @@
+[
+  {
+    "card": "f1",
+    "model_id": "washer-lg-fx21wnc",
+    "expected_ref": "manual:8|manual:15|manual:23|manual:26|manual:28|manual:29",
+    "text": "현관에 까는 발 매트가 더러워져서 세탁기로 빨고 싶어요."
+  },
+  {
+    "card": "f2",
+    "model_id": "washer-lg-fx21wnc",
+    "expected_ref": "manual:10|manual:11|manual:55",
+    "text": "세탁기를 휴대폰 앱에 연결하려는데 자꾸 연결이 안 돼요."
+  },
+  {
+    "card": "f3",
+    "model_id": "washer-lg-fx21wnc",
+    "expected_ref": "manual:36|manual:38|manual:54",
+    "text": "세탁기 문 안쪽 둥근 고무 부분에 거뭇거뭇한 얼룩이 생겼어요."
+  },
+  {
+    "card": "f4",
+    "model_id": "washer-lg-fx21wnc",
+    "expected_ref": "manual:7|manual:42|manual:44|manual:46|manual:58",
+    "text": "이사를 가게 돼서 세탁기를 새 집으로 옮겨야 해요."
+  },
+  {
+    "card": "f5",
+    "model_id": "washer-lg-fx21wnc",
+    "expected_ref": "manual:16|manual:52|chunk:305|chunk:306|chunk:307",
+    "text": "빨래를 돌리려는데 화면에 '문 안닫힘'이라고 뜨면서 시작이 안 돼요."
+  },
+  {
+    "card": "f6",
+    "model_id": "washer-lg-fx21wnc",
+    "expected_ref": "manual:7|manual:59",
+    "text": "새 세탁기를 사서 지금 쓰던 세탁기를 버려야 해요."
+  }
+]

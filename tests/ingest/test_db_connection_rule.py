@@ -12,7 +12,7 @@ from ingest import add_model
 from tests.ingest.db_rule import FakeConn, assert_no_ai_while_open, event_connect
 
 ROOT = Path(__file__).resolve().parents[2]
-SETTINGS = Settings(openai_api_key="", database_url="", openai_embed_model="text-embedding-3-small",
+SETTINGS = Settings(openai_api_key="", database_url="", openai_embed_model="text-embedding-3-large", openai_embed_dimensions=1536,
                     openai_chat_model="gpt-6-luna", embed_dim=1536)
 DOC = {"id": "manual-x", "doc_type": "manual", "title": "샘플 설명서", "source_url": "https://example.com/x",
        "scope_note": "샘플", "model_ids": ["m1"], "file": "unused.pdf", "fetched_at": "2026-11-26"}

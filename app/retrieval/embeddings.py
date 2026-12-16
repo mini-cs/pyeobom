@@ -6,7 +6,7 @@ BATCH = 100  # 한 요청에 보낼 조각 수
 
 
 def embed_texts(texts: list[str], client=None, *, model: str | None = None, dimensions: int | None = None) -> list[list[float]]:
-    """model·dimensions가 None이면 설정값. 최종 dimensions가 None이면 요청에 그 키를 넣지 않는다(지금 운영 요청 그대로)."""
+    """model·dimensions가 None이면 설정값. 최종 dimensions가 None이면 요청에 그 키를 넣지 않는다(small일 때 요청. 운영은 결정기록 047부터 large·1536이라 dimensions를 넣음)."""
     settings = get_settings()
     client = client or OpenAI(api_key=settings.openai_api_key, timeout=20)
     model = model or settings.openai_embed_model

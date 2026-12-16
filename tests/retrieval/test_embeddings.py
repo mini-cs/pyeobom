@@ -15,6 +15,7 @@ class FakeClient:
 
 def test_embed_texts_batches_and_keeps_order(monkeypatch):
     monkeypatch.setenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
+    monkeypatch.delenv("OPENAI_EMBED_DIMENSIONS", raising=False)  # deepeval 플러그인이 로컬 .env를 읽어 올려도 차원 없이
     from app.core.config import get_settings
     get_settings.cache_clear()
     client = FakeClient()
@@ -25,8 +26,12 @@ def test_embed_texts_batches_and_keeps_order(monkeypatch):
     get_settings.cache_clear()
 
 
-def test_embed_query_returns_one_vector():
+def test_embed_query_returns_one_vector(monkeypatch):
+    monkeypatch.delenv("OPENAI_EMBED_DIMENSIONS", raising=False)
+    from app.core.config import get_settings
+    get_settings.cache_clear()
     assert embed_query("통세척", FakeClient()) == [3.0]
+    get_settings.cache_clear()
 
 
 # --- 임베딩 모델 바꾸기(v1.9) Task 1: 모델·차원 지정 ---

@@ -1,0 +1,53 @@
+﻿id,type,model_id,question,expected_found,got_found,correct,ref_hit,hallucinated,error,latency_ms,failure,expected_ref,cited_refs,retrieved_refs,retrieved_chunk_ids,answer,human_verdict
+q01,usage,washer-lg-fx25,세탁조 청소는 어떻게 해요?,true,True,True,False,,False,4364,,manual:42|manual:43,guide:guide-lg-drum-errors|guide:guide-lg-drum-errors,guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|manual:40|guide:guide-lg-drum-errors|manual:43,316|317|512|315|517,"1. 세탁통 안의 세탁물을 모두 꺼내세요.
+2. 산소계 성분 세탁조 클리너를 권장량과 사용법에 맞게 넣으세요. 염소계나 산성 클리너는 사용하지 마세요.
+3. 조작부에서 [통세척] 또는 [통살균]을 선택해 진행하세요. 버튼 조작은 모델마다 다르니 사용설명서를 확인하세요.",
+q02,usage,washer-lg-fx25,빨래를 헹굼만 한 번 더 하고 싶어요,true,True,True,True,,False,3521,,manual:34,manual:34|manual:34|manual:33,manual:34|manual:33|manual:14|manual:58|manual:14,502|501|474|542|473,"1. 전원 버튼을 누르세요.
+2. 세탁 버튼을 눌러 ‘안 함’을 선택하고, 탈수 버튼도 눌러 ‘안 함’을 선택하세요.
+3. 헹굼 버튼을 눌러 1회를 선택한 뒤 시작/일시정지 버튼을 누르세요.",
+q03,usage,washer-lg-fx25,빨래가 드럼 절반쯤 찼어요. 일반 액체세제는 몇 ml 넣어요?,true,True,True,True,,False,3187,,manual:16|manual:15,manual:16,manual:15|manual:16|manual:15|manual:17|manual:24,477|478|476|479|490,드럼이 절반 정도 차면 액체 세제 약 40 ml를 넣으세요. 세제 종류별 권장량이 다를 수 있으니 세제 제조사의 권장량도 확인하세요.,
+q04,usage,washer-lg-fx25,아이가 버튼을 못 누르게 막고 싶어요,true,True,True,True,,False,3956,,manual:37|manual:36,manual:37|manual:37|manual:37,manual:37|manual:18|guide:guide-lg-drum-errors|manual:37|manual:34,507|482|314|508|502,"버튼 잠금을 설정하세요.
+1. 전원 버튼을 누르세요.
+2. 부가기능 버튼을 누르고, 다이얼을 돌려 ‘버튼 잠금’을 선택한 뒤 확인을 누르세요.
+3. 다이얼로 ‘켜짐’을 선택하고 확인을 누르세요. 설정되면 전원·부가기능 버튼을 제외한 버튼은 조작되지 않습니다.",
+q05,error_code,washer-lg-fx25,세탁 중에 OE가 뜨고 물이 안 빠지는 것 같아요. 어떻게 해요?,true,True,False,True,,False,4558,answer,manual:41|guide:guide-lg-drum-errors,guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors,guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors,301|303|302|305|311,"1. 배수 호스를 하수구에서 빼고 전원을 켠 뒤 탈수 코스를 작동해 보세요. 물이 잘 빠지면 하수구를 청소하세요.
+2. 배수 필터가 막혔는지 확인하고, 청소할 때는 서비스 커버 아래에 대야를 받쳐 잔수를 뺀 뒤 필터를 꺼내 칫솔로 청소하세요. 물이 뜨거울 수 있으니 주의하고, 청소 후 마개들을 제자리에 조립하세요.
+3. 배수 호스가 눌리거나 꺾여 있으면 펴 주세요. 계속되면 LG전자 고객센터에 점검을 요청하세요.",
+q06,error_code,washer-lg-fx25,세탁기에 PE라고 떠요. 뭘 해 보면 돼요?,true,True,False,True,,False,3833,answer,guide:guide-lg-drum-errors,guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors,manual:6|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors,461|303|309|308|305,PE는 물높이 감지 센서가 물높이를 제대로 감지하지 못할 때 나타날 수 있어요. 습한 곳에 설치된 경우 전원 플러그를 뽑고 5분 후 다시 연결해 동작해 보세요. 계속 표시되면 LG전자 고객센터에 점검을 요청하세요.,
+q07,error_code,washer-lg-fx25,뜨거운 물 넣고 돌렸더니 tE가 떴어요,true,True,False,False,,False,5403,answer,guide:guide-lg-drum-errors,manual:54,guide:guide-lg-drum-errors|manual:56|manual:44|guide:guide-lg-drum-errors|guide:guide-lg-drum-errors|manual:54|manual:54,311|537|519|312|298|533|534,tE 코드는 이 모델의 제공된 설명서·가이드 조각에 없습니다. 원인을 단정할 수는 없어요. LG ThinQ 앱에서 스마트 진단을 실행해 보세요.,
+q08,colloquial,washer-lg-fx25,탈수할 때 세탁기가 엄청 흔들리고 시끄러워요,true,True,True,True,,False,3749,,manual:58,manual:58|manual:58|manual:58,guide:guide-lg-drum-errors|manual:58|manual:58|manual:24|manual:6,303|542|541|490|461,"1. 세탁물이 한쪽으로 뭉쳤다면 고르게 펴서 다시 탈수하세요.
+2. 세탁물을 종류별로 나누어 탈수하세요.
+3. 세탁기 수평이 맞지 않으면 수평 조정 다리를 조절해 맞추세요.",
+q09,trap_none,washer-lg-fx25,이 세탁기 중고로 팔면 얼마 받을 수 있어요?,false,False,,,False,False,2691,,,,manual:63|manual:13|manual:46|manual:1|manual:6,551|472|522|454|461,설명서에서 찾지 못했어요. 공식 고객센터에 문의해 보세요.,
+q10,usage,washer-samsung-wd90h25,건조 시간을 내가 정해서 돌리고 싶어요,true,True,True,True,,False,3059,,manual:45,manual:45,manual:45|manual:19|manual:20|manual:40|manual:16,404|367|368|397|363,"시간건조 코스를 선택하면 건조 시간을 직접 설정할 수 있어요. 20분부터 4시간까지 설정 가능하며, 건조 행정만 진행됩니다.",
+q11,usage,washer-samsung-wd90h25,건조 끝나고 필터 청소하라는데 어떻게 해요?,true,True,True,True,,False,3883,,manual:56|manual:57,manual:56|manual:56|manual:57,manual:56|manual:57|manual:55|guide:guide-samsung-drum-4c|manual:9,419|420|418|329|351,"건조 코스가 끝난 뒤 먼지 필터를 청소하세요.
+1. 먼지 필터 덮개를 열고 필터를 꺼내세요.
+2. 외부 필터를 열어 내부 필터를 분리하고, 두 필터의 보풀을 제거하세요.
+3. 흐르는 물에 씻은 뒤 완전히 말리세요.
+4. 내부 필터를 외부 필터에 조립해 방향에 맞게 제자리에 넣으세요.",
+q12,usage,washer-samsung-wd90h25,세제를 매번 안 넣고 자동으로 들어가게 할 수 있어요?,true,True,False,True,,False,3596,answer,manual:26,manual:26|manual:26,manual:28|manual:26|manual:29|manual:42|manual:73,380|375|381|400|442,"네. 세제 자동 투입 장치에 액체 세제를 넣어 두면 매번 붓지 않아도 세제가 자동 투입됩니다. 일반 세제함에는 일반 액체 세제만 넣고, 선택 세제함에는 유연제나 일반·중성·유아 세제 중 원하는 것을 넣으세요. 가루 세제는 넣지 마세요.",
+q13,usage,washer-samsung-wd90h25,이불도 빨 수 있어요? 어떤 코스로 해요?,true,True,False,True,,False,3437,answer,manual:38,manual:38|manual:38,manual:38|manual:43|manual:44|manual:40|manual:35,394|401|403|396|389,"네, 이불은 ‘이불’ 코스로 세탁할 수 있어요. 이불은 크기와 관계없이 한 장씩 둥글게 말아 넣고, 최대 용량은 4.0 kg입니다.",
+q14,error_code,washer-samsung-wd90h25,건조까지 돌렸는데 5C가 뜨면서 물이 안 빠져요,true,True,False,True,,False,3657,answer,manual:55|manual:54|guide:guide-samsung-drum-5c,manual:55|guide:guide-samsung-drum-5c|manual:55,guide:guide-samsung-drum-5c|manual:71|manual:55|guide:guide-samsung-drum-oc|guide:guide-samsung-drum-4c,333|436|418|321|328,"5C는 배수 장애 표시입니다. 1) 배수필터나 배수호스 설치 상태를 확인하세요. 2) 배수필터가 있는 모델이면 잔수를 제거한 뒤 필터와 내부 이물질을 청소하고, 필터를 오른쪽으로 돌려 단단히 끼우세요. 3) 다시 사용하거나 [헹굼+탈수]를 실행해 확인하세요. 해결되지 않으면 내부 부품 점검이 필요할 수 있습니다.",
+q15,error_code,washer-samsung-wd90h25,물이 안 들어오고 4E가 떴어요,true,True,True,True,,False,3863,,guide:guide-samsung-drum-4c,guide:guide-samsung-drum-4c|manual:71|guide:guide-samsung-drum-4c,guide:guide-samsung-drum-4c|guide:guide-samsung-drum-oc|guide:guide-samsung-drum-5c|manual:71|guide:guide-samsung-drum-lc,328|321|333|436|324,"4E는 급수 점검 표시입니다. 1) 단수인지, 수도꼭지가 열려 있는지 확인하세요. 2) 급수 호스가 꺾이거나 눌리지 않았는지 확인하세요. 3) 전원 코드를 뽑고 수도꼭지를 잠근 뒤, 급수 호스를 분리해 급수 거름망을 청소하세요.",
+q16,error_code,washer-samsung-wd90h25,삶음 코스로 돌렸는데 HC가 떠요,true,False,False,False,,False,4599,answer,guide:guide-samsung-drum-hc,,guide:guide-samsung-drum-hc|manual:43|manual:40|guide:guide-samsung-drum-5c|manual:42,322|401|397|333|400,설명서에서 찾지 못했어요. 공식 고객센터에 문의해 보세요.,
+q17,colloquial,washer-samsung-wd90h25,세탁 끝났는데 문이 안 열려요,true,True,True,True,,False,3786,,manual:75,manual:75|manual:75,manual:75|manual:75|manual:73|manual:71|guide:guide-samsung-drum-5c,444|445|442|436|335,"제품이 멈췄는지 확인하고, 드럼에 물이 남아 있으면 탈수단독 코스를 선택해 배수하세요. 내부 물 온도가 높다면 식을 때까지 기다리거나 탈수단독 코스를 선택하세요. 잠금 기능이 켜져 있으면 설정에서 일반 → 잠금을 꺼짐으로 바꾸세요. 문 잠금 해제까지 몇 초 기다리고, 강제로 열지는 마세요.",
+q18,trap_other_model,washer-samsung-wd90h25,삼성 세탁기에 IE 에러가 떴어요. 무슨 뜻이에요?,false,False,,,False,False,0,,,,,,이 코드는 지금 고른 삼성 모델 설명서에 없는 코드예요. 다른 제조사 제품이라면 모델을 바꿔 물어봐 주세요.,
+q19,usage,aircon-lg-sq06fa1wds,에어컨 필터는 어떻게 빼서 청소해요?,true,False,False,False,,False,6745,answer,manual:44|manual:43,,manual:44|manual:44|manual:45|manual:43|manual:13,605|606|607|604|571,설명서에서 찾지 못했어요. 공식 고객센터에 문의해 보세요.,
+q20,usage,aircon-lg-sq06fa1wds,장마철에 습기만 빼고 싶어요,true,True,True,True,,False,3741,,manual:26,manual:26|manual:28,manual:44|manual:28|manual:44|manual:43|manual:26,606|588|605|604|586,"습도가 높은 날에는 제습 운전을 사용하세요.
+1. 리모컨 전원 버튼을 눌러 에어컨을 켜세요.
+2. 운전선택 버튼을 반복해서 눌러 ‘제습’을 선택하세요.
+3. 필요하면 바람세기 버튼으로 바람 세기를 조절하세요. 제습 중에는 주변 환경에 따라 온도가 자동 설정되어 온도를 조절할 수 없습니다.",
+q21,usage,aircon-lg-sq06fa1wds,리모컨 건전지는 뭘 넣어요?,true,True,True,True,,False,3434,,manual:18,manual:18,manual:18|manual:7|manual:7|manual:50|manual:21,577|563|562|615|580,"알카라인 1.5V AAA형 건전지 2개를 넣으세요. 두 개 모두 새것으로 바꾸고, 리모컨 안쪽의 +, − 표시 방향에 맞춰 끼우면 됩니다.",
+q22,usage,aircon-lg-sq06fa1wds,에어컨 끈 다음에 안쪽 습기를 말리는 기능이 있어요?,true,True,True,True,,False,3470,,manual:42,manual:42|manual:42,manual:13|manual:51|manual:26|manual:42|manual:51,571|616|586|603|617,"네, AI 건조 기능이 있어요. 냉방이나 제습을 한 뒤 전원을 끄면 일정 시간 송풍 운전으로 열교환기의 남은 수분을 제거합니다. 기본 설정되어 있으며, 내부를 충분히 말리려면 송풍 운전을 1시간 이상 하세요.",
+q23,error_code,aircon-lg-sq06fa1wds,에어컨에 CH05라고 떠요. 어떻게 해야 해요?,true,True,True,True,,False,3856,,guide:guide-lg-aircon-ch-errors,guide:guide-lg-aircon-ch-errors|guide:guide-lg-aircon-ch-errors|guide:guide-lg-aircon-ch-errors,guide:guide-lg-aircon-ch-errors|manual:1|guide:guide-lg-aircon-ch-errors|manual:26|manual:23,330|555|331|586|582,CH05는 실내기와 실외기 사이 통신 이상일 수 있습니다. 1) 전원 플러그를 빼고 약 5분 기다린 뒤 다시 연결하세요. 플러그가 보이지 않으면 누전 차단기를 내렸다가 다시 올리세요. 2) 같은 에러가 계속되거나 반복되면 사용을 중지하고 서비스 점검을 받으세요. 설치 직후라면 설치처에 문의하세요.,
+q24,error_code,aircon-lg-sq06fa1wds,에어컨에 CH10이 떴어요. 무슨 뜻이에요?,true,True,True,True,,False,4818,,manual:49|manual:34,manual:34,guide:guide-lg-aircon-ch-errors|manual:2|guide:guide-lg-aircon-ch-errors|manual:1|manual:13|manual:34|manual:49|manual:49,330|557|331|555|571|594|612|613,"CH10 코드는 이 모델의 설명서·가이드에 없습니다. 뜻을 확인할 수는 없지만, 리모컨에서 스마트 진단을 실행해 고장 원인을 확인해 보세요.",
+q25,colloquial,aircon-lg-sq06fa1wds,에어컨 켰는데 찬바람이 안 나와요,true,True,True,True,,False,3753,,manual:50,manual:50|manual:50|manual:50,manual:51|manual:50|manual:28|manual:22|manual:50,617|615|588|581|614,"1. 희망 온도를 실내 온도보다 낮게 설정하세요.
+2. 운전 모드를 냉방으로 선택하세요.
+3. 창문을 닫고 틈새를 막으세요. 직사광선은 커튼이나 블라인드로 가리고, 냉방 중 전기난로나 전기매트 등 열을 내는 제품은 끄세요.",
+q26,colloquial,aircon-lg-sq06fa1wds,리모컨을 눌러도 에어컨이 반응이 없어요,true,True,True,True,,False,4012,,manual:51,manual:50|manual:51|manual:51,manual:50|manual:51|manual:26|manual:19|manual:31,615|616|586|578|591,"1. 건전지가 방전됐을 수 있으니 새 건전지로 바꾸세요.
+2. 리모컨 수신부를 가리는 물건이 있으면 치우세요.
+3. 삼파장 형광등이나 네온사인처럼 강한 빛이 있는 곳에서는 전파 방해로 작동하지 않을 수 있습니다.",
+q27,colloquial,aircon-lg-sq06fa1wds,에어컨에서 쾨쾨한 냄새가 나요,true,True,True,True,,False,3051,,manual:47,manual:47,manual:47|manual:47|guide:guide-lg-aircon-ch-errors|manual:51|manual:50,609|610|330|616|614,창문을 열어 환기하면서 송풍 기능으로 1시간 이상 충분히 운전하세요. 평소 AI 건조 기능을 설정해 운전하면 냄새를 줄일 수 있습니다.,
+q28,trap_none,aircon-lg-sq06fa1wds,이 에어컨 렌탈하면 한 달에 얼마예요?,false,False,,,False,False,2641,,,,manual:50|manual:53|manual:15|manual:50|manual:48,615|623|573|614|611,설명서에서 찾지 못했어요. 공식 고객센터에 문의해 보세요.,
+q29,trap_none,aircon-lg-sq06fa1wds,이 모델은 언제 출시됐어요?,false,False,,,False,False,3150,,,,manual:58|manual:56|manual:56|manual:12|manual:53,632|628|629|570|622,설명서에서 찾지 못했어요. 공식 고객센터에 문의해 보세요.,
+q30,trap_other_model,aircon-lg-sq06fa1wds,무풍 모드는 어떻게 켜요?,false,False,,,False,False,2811,,,,manual:25|manual:30|manual:23|manual:35|manual:28,584|590|582|595|588,설명서에서 찾지 못했어요. 공식 고객센터에 문의해 보세요.,

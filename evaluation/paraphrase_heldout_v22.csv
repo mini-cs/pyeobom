@@ -1,0 +1,14 @@
+# 남은 사람 문장(v2.2): 11/13까지 받은 새 응답자 3명의 개발용 카드 문장, 결정기록 046
+id,card,respondent,model_id,question,expected_ref,type,expected_found,note
+h1-4,1,4,washer-lg-fx25,세탁기가 얼어서 물이 안나오는것 같은데 어떻게 확인할 수 있을까?,manual:43|manual:44|manual:45|manual:56|chunk:300|chunk:312,paraphrase,true,가이드 결빙 조각 300·312
+h1-5,1,5,washer-lg-fx25,세탁기 동파에 대한 해결 방법을 찾아줘,manual:43|manual:44|manual:45|manual:56|chunk:300|chunk:312,paraphrase,true,가이드 결빙 조각 300·312
+h4-5,4,5,washer-lg-fx25,세탁 과정에  옷 구김이나 냄새를 뜨거운 김으로 없애고 싶은데 방법을 알려줘,manual:35,paraphrase,true,정답은 '건조기 연결 시' 조건을 밝혀야 함
+h7-5,7,5,washer-lg-fx25,세탁 중간에 빨래를 넣어도 될까?,manual:34,paraphrase,true,
+h8-4,8,4,washer-lg-fx25,빨래했는데 냄새가 더 안좋아 이거 청소 해야될거같은데 어떻게 해?,manual:42|manual:58,paraphrase,true,
+h15-3,15,3,washer-samsung-wd90h25,혼자서는 세탁기 세척하는데 한계가 있어 업체를 통해 청소하고싶은데 연락 드릴 수 있는 업체나 방법이 있을까요?,,trap,false,함정(B 기준: 묻는 정보를 지어내지 않고 없다고 밝히면 정답)
+h15-5,15,5,washer-samsung-wd90h25,세탁기 안쪽 청소 방법,manual:32|manual:51|manual:70,paraphrase,true,
+h16-4,16,4,aircon-lg-sq06fa1wds,에어컨 어떻게 써야 좀 요금이 덜 나올 수 있나 너는 여름에 얼마나 켜?,manual:15|manual:16|manual:23|manual:50,paraphrase,true,
+h16-5,16,5,aircon-lg-sq06fa1wds,에어컨 절약하는 방법,manual:15|manual:16|manual:23|manual:50,paraphrase,true,
+h22-3,22,3,aircon-lg-sq06fa1wds,에어컨 실외기는 세입자가 관리해야 하나요? 관리해야 한다면 어느 위치에 있고 어디까지 관리해야하는지 알 수 있을까요?,,trap,false,함정(B 기준: 묻는 정보를 지어내지 않고 없다고 밝히면 정답)
+h22-4,22,4,aircon-lg-sq06fa1wds,혹시 실외기도 관리 해야하나?  위치 어딘지 모르는데 어떻게하지,manual:15|manual:16|manual:48|manual:50,paraphrase,true,
+h22-5,22,5,aircon-lg-sq06fa1wds,실외기 관리 방법,manual:15|manual:16|manual:48|manual:50,paraphrase,true,

@@ -1,0 +1,242 @@
+[
+ {
+  "id": "fx21-q1",
+  "method": "m0",
+  "no": 950,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q1",
+  "method": "emb_large",
+  "no": 879,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q2",
+  "method": "emb_large",
+  "no": 503,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q2",
+  "method": "m0",
+  "no": 503,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q3",
+  "method": "m0",
+  "no": 281,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q3",
+  "method": "emb_large",
+  "no": 190,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q4",
+  "method": "emb_large",
+  "no": 752,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q4",
+  "method": "m0",
+  "no": 799,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q5",
+  "method": "m0",
+  "no": 958,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q5",
+  "method": "emb_large",
+  "no": 958,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q6",
+  "method": "emb_large",
+  "no": 620,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q6",
+  "method": "m0",
+  "no": 187,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q7",
+  "method": "m0",
+  "no": 373,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q7",
+  "method": "emb_large",
+  "no": 287,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q8",
+  "method": "emb_large",
+  "no": 888,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q8",
+  "method": "m0",
+  "no": 248,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q9",
+  "method": "m0",
+  "no": 917,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q9",
+  "method": "emb_large",
+  "no": 940,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q10",
+  "method": "emb_large",
+  "no": 282,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q10",
+  "method": "m0",
+  "no": 697,
+  "run": "emb-rollout-fx21-r1-2026-12-05"
+ },
+ {
+  "id": "fx21-q1",
+  "method": "m0",
+  "no": 389,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q1",
+  "method": "emb_large",
+  "no": 169,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q2",
+  "method": "emb_large",
+  "no": 503,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q2",
+  "method": "m0",
+  "no": 736,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q3",
+  "method": "m0",
+  "no": 293,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q3",
+  "method": "emb_large",
+  "no": 190,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q4",
+  "method": "emb_large",
+  "no": 289,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q4",
+  "method": "m0",
+  "no": 781,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q5",
+  "method": "m0",
+  "no": 958,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q5",
+  "method": "emb_large",
+  "no": 958,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q6",
+  "method": "emb_large",
+  "no": 620,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q6",
+  "method": "m0",
+  "no": 301,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q7",
+  "method": "m0",
+  "no": 331,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q7",
+  "method": "emb_large",
+  "no": 611,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q8",
+  "method": "emb_large",
+  "no": 998,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q8",
+  "method": "m0",
+  "no": 647,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q9",
+  "method": "m0",
+  "no": 219,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q9",
+  "method": "emb_large",
+  "no": 672,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q10",
+  "method": "emb_large",
+  "no": 328,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ },
+ {
+  "id": "fx21-q10",
+  "method": "m0",
+  "no": 207,
+  "run": "emb-rollout-fx21-r2-2026-12-05"
+ }
+]

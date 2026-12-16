@@ -5,7 +5,7 @@ from dataclasses import replace
 from app.core.config import Settings
 from evaluation.run_config import PRODUCTION, differences, run_settings, write_settings
 
-PROD = Settings(openai_api_key="k", database_url="d", openai_embed_model="text-embedding-3-small", openai_chat_model="gpt-6-luna",
+PROD = Settings(openai_api_key="k", database_url="d", openai_embed_model="text-embedding-3-large", openai_embed_dimensions=1536, openai_chat_model="gpt-6-luna",
                 embed_dim=1536, top_k=5, search_mode="vector", reasoning_effort="low", prompt_version="v1",
                 rewrite_model="gpt-6-luna", rewrite_reasoning_effort="none", rewrite_max_output_tokens=300)
 
@@ -44,13 +44,13 @@ def test_write_settings_records_experiment(tmp_path):
 
 
 @pytest.fixture
-def settings_large_1536():  # 임베딩 모델 바꾸기(v1.9) Task 1
-    return replace(PROD, openai_embed_model="text-embedding-3-large", openai_embed_dimensions=1536)
+def settings_small_before_rollout():  # 임베딩 모델 바꾸기(v1.9) Task 1. 반영(2026-12-16, 결정기록 047) 뒤에는 반영 전 운영(small·차원 없음)이 차이
+    return replace(PROD, openai_embed_model="text-embedding-3-small", openai_embed_dimensions=None)
 
 
-def test_production_defaults_include_embedding(settings_large_1536):
-    assert any(d.startswith("openai_embed_model=") for d in differences(settings_large_1536))
-    assert any(d.startswith("openai_embed_dimensions=") for d in differences(settings_large_1536))
+def test_production_defaults_include_embedding(settings_small_before_rollout):
+    assert any(d.startswith("openai_embed_model=") for d in differences(settings_small_before_rollout))
+    assert any(d.startswith("openai_embed_dimensions=") for d in differences(settings_small_before_rollout))
 
 
 def test_recorded_has_no_duplicates():
