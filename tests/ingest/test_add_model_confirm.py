@@ -127,7 +127,7 @@ def test_confirm_writes_results_without_calling_network(env):
     assert "## q1" in md and "사용설명서 3쪽" in md and "> 통세척 코스" in md and "공식 해결 가이드: 테스트 가이드" in md
     # 그때 설정을 결과 옆에 남긴다(키·접속 주소 없음, 검토 지적 5)
     saved = json.loads(path.with_suffix(".settings.json").read_text(encoding="utf-8"))
-    assert saved["label"] == "after" and saved["differences"] == [] and saved["settings"]["openai_embed_model"] == "text-embedding-3-small"
+    assert saved["label"] == "after" and saved["differences"] == [] and saved["settings"]["openai_embed_model"] == "text-embedding-3-large"
     assert "openai_api_key" not in saved["settings"] and "database_url" not in saved["settings"]
     # 같은 이름으로 다시 돌리면 덮어쓰지 않는다(측정 결과 보호)
     with pytest.raises(ValueError, match="이미"):
