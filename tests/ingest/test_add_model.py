@@ -269,7 +269,7 @@ def test_ingest_command_refuses_over_budget(monkeypatch, tmp_path):
 
 
 # 검토 지적 처리(2026-11-26 사용자 결정 4·5)
-PROD = Settings(openai_api_key="", database_url="", openai_embed_model="text-embedding-3-small",
+PROD = Settings(openai_api_key="", database_url="", openai_embed_model="text-embedding-3-large", openai_embed_dimensions=1536,
                 openai_chat_model="gpt-6-luna", embed_dim=1536, rewrite_model="gpt-6-luna")  # 운영 그대로
 
 
@@ -303,7 +303,7 @@ def test_ingest_refuses_guide_and_existing_without_yes(ingest_calls):
 
 def test_ingest_stops_on_non_production_settings(monkeypatch, ingest_calls):
     from dataclasses import replace
-    for bad in ({"openai_embed_model": "text-embedding-3-large"}, {"chunk_context_model": "gpt-6-luna"},
+    for bad in ({"openai_embed_model": "text-embedding-3-small"}, {"chunk_context_model": "gpt-6-luna"},
                 {"refine_model": "gpt-6-luna"}, {"openai_embed_dimensions": 512}):
         monkeypatch.setattr(config, "get_settings", lambda bad=bad: replace(PROD, **bad))
         conn = FakeConn()
