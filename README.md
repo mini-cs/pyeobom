@@ -16,7 +16,7 @@ flowchart TD
   U[휴대폰 브라우저<br>public/ 화면<br>대화는 브라우저에만 저장] -->|POST /api/ask<br>질문 + 앞 대화 최대 3턴| F[Vercel 함수 sin1<br>FastAPI index.py]
   F --> G[입력 검사<br>개인정보 가리기<br>다른 브랜드 질문은 AI 없이 안내]
   G --> R[질문 바꾸기<br>앞 대화가 있을 때만]
-  R --> E[OpenAI 임베딩<br>text-embedding-3-small]
+  R --> E[OpenAI 임베딩<br>text-embedding-3-large]
   E --> S[(Neon Postgres + pgvector<br>ap-southeast-1)]
   S -->|선택 모델의 조각만| P[프롬프트 v1]
   P --> L[OpenAI 답변<br>gpt-6-luna]
@@ -287,6 +287,7 @@ done
 | 042 | 임베딩 large 다시 해 보기(v1.97) 결론: 채택 후보 |
 | 043 | 2차 구조와 DB 연결 규칙 |
 | 044 | 2차 모델 추가 도구 결론: 개선 |
+| 047 | 임베딩 large 깊게 측정(v2.2) 결론: 반영 |
 
 - 최종 설정을 한곳에서 보려면 015를 보면 됩니다.
 - 2차 문서: `PRD.md`, `db.md`, 설계 `docs/superpowers/specs/2026-11-17-phase2-model-request-design.md`, 계획 `docs/superpowers/plans/2026-11-21-phase2-model-request-plan.md`
