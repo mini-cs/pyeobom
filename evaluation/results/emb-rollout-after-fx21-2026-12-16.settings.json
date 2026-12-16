@@ -1,0 +1,41 @@
+{
+ "label": "emb-rollout-after-fx21",
+ "time": "2026-12-16T12:37:24",
+ "settings": {
+  "search_mode": "vector",
+  "top_k": 5,
+  "openai_chat_model": "gpt-6-luna",
+  "reasoning_effort": "low",
+  "prompt_version": "v1",
+  "rewrite_model": "gpt-6-luna",
+  "rewrite_reasoning_effort": "none",
+  "rewrite_max_output_tokens": 300,
+  "openai_embed_model": "text-embedding-3-large",
+  "openai_embed_dimensions": 1536,
+  "chunk_context_model": "",
+  "chunk_context_reasoning_effort": "low",
+  "refine_model": "",
+  "refine_reasoning_effort": "none",
+  "refine_max_output_tokens": 300,
+  "search_bundle": null,
+  "max_output_tokens": 600,
+  "rewrite_timeout_s": 5.0,
+  "max_question_len": 500,
+  "refine_timeout_s": 3.0
+ },
+ "differences": [],
+ "experiment": {
+  "search_methods": {
+   "m0": "운영 검색"
+  },
+  "same_run": true,
+  "summary": {
+   "m0": {
+    "n": 10,
+    "found": 10,
+    "latency_avg_ms": 3467,
+    "cost_per_q_usd": 0.0003773
+   }
+  }
+ }
+}
