@@ -14,8 +14,8 @@ PRODUCTION = {
     "rewrite_model": "gpt-6-luna",
     "rewrite_reasoning_effort": "none",
     "rewrite_max_output_tokens": 300,
-    "openai_embed_model": "text-embedding-3-small",  # 임베딩 모델 바꾸기(v1.9): 반영 전까지 지금 운영 그대로
-    "openai_embed_dimensions": None,
+    "openai_embed_model": "text-embedding-3-large",  # 임베딩 large 반영 2026-12-16(결정기록 047, v2.2). 반영 전은 text-embedding-3-small
+    "openai_embed_dimensions": 1536,
     "chunk_context_model": "",  # 조각 설명 붙이기(v1.95): 반영 전까지 꺼짐, 반영 뒤 "gpt-6-luna"
     "chunk_context_reasoning_effort": "low",
     "refine_model": "",  # 첫 질문 다듬기(v1.96): 반영 전까지 꺼짐, 반영 뒤 "gpt-6-luna"
