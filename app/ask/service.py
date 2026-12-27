@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from app.answer.check import GUIDE_WARNING, NOT_FOUND_MESSAGE, Answer, parse_and_verify
 from app.answer.prompting import build_messages
-from app.answer.reask import REASK_K, ReaskResult
+from app.answer.reask import REASK_K, ReaskResult, display_term, pick_chunks, valid_term
 from app.answer.refine import RefineResult
 from app.answer.rewrite import RewriteResult
 from app.core.brand_guard import guard_message
@@ -74,7 +74,7 @@ def suggest_terms(model_id: str, question: str, deps: Deps, settings: Settings, 
 
 
 def answer_question(model_id: str, question: str, deps: Deps, settings: Settings, debug: bool = False,
-                    history: list[dict] | None = None) -> dict:
+                    history: list[dict] | None = None, picked_term: str | None = None) -> dict:
     start = time.perf_counter()
     model_id = validate_model_id(model_id, deps.supported_ids)
     question = validate_question(question, settings.max_question_len)
@@ -86,6 +86,7 @@ def answer_question(model_id: str, question: str, deps: Deps, settings: Settings
     with tracer.span("ask", question_masked=question, model_id=model_id):
         embed_ms = search_total_ms = llm_ms = 0
         chunks, diagnostic_added, result = [], False, None
+        term = None  # 되묻기에서 고른 낱말. 서버가 다시 확인한 뒤에만 채운다
         rewrite_usage = {}
         rewritten, rewrite_ms = None, None  # 바꾸기를 시도하지 않으면 rewrite_ms는 null(측정 평균 왜곡 방지)
         blocked = guard_message(question, deps.brand(model_id))  # 다른 제조사 이름·코드 질문은 AI 없이 안내(결정 A)
@@ -128,6 +129,13 @@ def answer_question(model_id: str, question: str, deps: Deps, settings: Settings
             with tracer.span("search"):
                 if refined:
                     chunks = deps.search_queries(model_id, query_vecs, settings.top_k)
+                elif picked_term and settings.reask_model and not history:
+                    chunks = deps.search(model_id, query_vec, query, REASK_K)
+                    if valid_term(picked_term, query, chunks):
+                        term = display_term(picked_term)
+                        chunks = pick_chunks(chunks, term, settings.top_k)
+                    else:  # 조각에 없는 낱말은 버리고 보통 질문처럼 답한다
+                        chunks = chunks[:settings.top_k]
                 else:
                     chunks = deps.search(model_id, query_vec, query, settings.top_k)
                 # 질문의 에러 코드가 검색된 조각 어디에도 없으면 진단 안내 쪽을 덧붙인다(프롬프트 규칙 4가 진단 안내를 지시)
@@ -138,7 +146,8 @@ def answer_question(model_id: str, question: str, deps: Deps, settings: Settings
                     chunks, diagnostic_added = chunks + extra, bool(extra)
             search_total_ms = _ms(t)
             if chunks:
-                messages = build_messages(query, chunks, settings.prompt_version)
+                asked = f"{query}\n(사용자가 고른 설명서 낱말: {term})" if term else query
+                messages = build_messages(asked, chunks, settings.prompt_version)
                 with tracer.span("llm", model=settings.openai_chat_model) as span:
                     for _ in range(2):  # 검증에 실패하면 한 번 더 묻고, 또 실패하면 찾지 못함
                         t = time.perf_counter()
@@ -166,6 +175,8 @@ def answer_question(model_id: str, question: str, deps: Deps, settings: Settings
         "rewritten_question": rewritten,
         "reason": "other_brand" if blocked else None,  # 화면이 다른 브랜드 안내를 구분하는 값
     }
+    if term:  # 실제로 썼을 때만. 화면의 "'○○'(으)로 찾았어요" 줄이 이 값을 쓴다
+        body["picked_term"] = term
     if debug:
         db_connect_ms = deps.timings.get("db_connect_ms", 0)
         body |= {"retrieved_refs": [c.ref for c in chunks], "retrieved_chunk_ids": [c.id for c in chunks],

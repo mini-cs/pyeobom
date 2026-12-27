@@ -36,6 +36,7 @@ class AskBody(BaseModel):
     model_id: str | None = None
     question: str | None = None
     history: list[HistoryTurn] = Field(default_factory=list, max_length=3)  # 넘치면 INVALID_REQUEST(400)
+    picked_term: str | None = Field(default=None, max_length=40)  # 되묻기에서 고른 낱말. 서버가 다시 확인한 뒤에만 쓴다
 
 
 class TermsBody(BaseModel):  # 되묻기 후보 요청. question은 실제로 검색에 쓴 질문
@@ -119,7 +120,7 @@ def _crash(name: str, e: Exception) -> JSONResponse:
 def ask(body: AskBody, debug: bool = False, deps: Deps = Depends(get_deps)):
     try:
         result = answer_question(body.model_id, body.question, deps, get_settings(), debug=debug,
-                                 history=[t.model_dump() for t in body.history])
+                                 history=[t.model_dump() for t in body.history], picked_term=body.picked_term)
         if debug:
             result["search_bundle"] = get_settings().search_bundle
         return result
