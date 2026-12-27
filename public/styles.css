@@ -295,6 +295,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
   padding: var(--space-4);
   background: var(--color-surface); border-radius: var(--radius-md);
 }
+.reask.is-loading { padding: 0; background: none; border-radius: 0; }  /* 찾는 동안은 상자 없이 글 한 줄과 막대만(사용자 결정 2026-12-27) */
 .reask-title { font-weight: var(--weight-semibold); }
 .reask-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .reask-pick {

@@ -422,6 +422,7 @@ function reaskBox(entry) {
   const { step, terms, message } = entry.reask;
   const box = el("div", "reask");
   if (step === "loading") {
+    box.classList.add("is-loading");
     const wait = el("div", "loading");
     wait.append(el("span", null, REASK.loading), el("div", "progress"));
     box.append(wait);
