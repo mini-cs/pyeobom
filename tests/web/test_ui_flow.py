@@ -32,7 +32,30 @@ def _ask_504(body, route):
     return 504, {"error_code": "AI_TIMEOUT", "message": "가짜 오류입니다(테스트)"}
 
 
-def _open(browser, base_url, path="/", conversations=None, ask=None, init=None):
+class Reask:
+    """되묻기(v4.1) 가짜 서버: 공개 설정과 후보 요청. 기본(on=False)은 지금 운영과 같은 꺼짐."""
+    def __init__(self, on=False, terms=None, config_status=200):
+        self.on, self.terms, self.config_status = on, terms, config_status
+        self.calls, self.config_hits = [], 0
+
+    def config(self, route):
+        self.config_hits += 1
+        route.fulfill(status=self.config_status, json={"supabase_url": "https://supabase.test", "supabase_anon_key": "fake"}
+                      | ({"reask": True} if self.on else {}))
+
+    def handle(self, route):  # terms가 None을 돌려주면 응답을 붙잡아 둔다(테스트가 나중에 보냄)
+        body = json.loads(route.request.post_data or "{}")
+        self.calls.append(body)
+        result = self.terms(body, route) if callable(self.terms) else (200, terms_body(*(self.terms or [])))
+        if result is not None:
+            route.fulfill(status=result[0], json=result[1])
+
+
+def terms_body(*terms):
+    return {"terms": list(terms), "reason": "ok" if terms else "none", "latency_ms": 1}
+
+
+def _open(browser, base_url, path="/", conversations=None, ask=None, init=None, reask=None):
     context = browser.new_context(viewport={"width": 360, "height": 780}, base_url=base_url)
     context.set_default_timeout(5000)  # 실패할 때 30초씩 기다리지 않게
     context.route(re.compile(r"^(?!http://127\.0\.0\.1)"), lambda route: route.abort())  # 외부로 나가는 요청 없음
@@ -47,6 +70,9 @@ def _open(browser, base_url, path="/", conversations=None, ask=None, init=None):
             route.fulfill(status=result[0], json=result[1])
 
     context.route("**/api/ask", handle_ask)
+    reask = reask or Reask()
+    context.route("**/api/public-config", reask.config)
+    context.route("**/api/ask/terms", reask.handle)
     if conversations is not None:
         state = json.dumps({"version": 1, "conversations": conversations}, ensure_ascii=False)
         context.add_init_script(f"localStorage.setItem({json.dumps(STORE_KEY)}, {json.dumps(state)})")
@@ -61,8 +87,8 @@ def _open(browser, base_url, path="/", conversations=None, ask=None, init=None):
 def open_page(browser, base_url):
     pages = []
 
-    def opener(path="/", conversations=None, ask=None, init=None, with_asks=False):
-        page, asks = _open(browser, base_url, path, conversations, ask, init)
+    def opener(path="/", conversations=None, ask=None, init=None, with_asks=False, reask=None):
+        page, asks = _open(browser, base_url, path, conversations, ask, init, reask)
         pages.append(page)
         return (page, asks) if with_asks else page
 
@@ -1706,3 +1732,325 @@ def test_drawer_back_models_failed(open_page):
     expect(page.locator("#drawer")).to_be_hidden()
     assert_screen(page, CATEGORY_H1)
     assert errors == []
+
+
+# ── 되묻기(v4.1 Task 3): 못 찾았을 때 설명서 낱말을 보여 주고, 고르면 다시 찾는다 ──
+WORDS = ["제습", "송풍"]
+ASK_LINE = "혹시 이 낱말이 맞나요?"
+LOADING_LINE = "설명서에서 비슷한 낱말을 찾는 중…"
+DISMISSED_LINE = "다른 말로 다시 물어보시면 한 번 더 찾아볼게요"
+NOT_FOUND_LINE = "가짜 찾지 못함입니다(테스트)"
+
+
+def miss(body, **changes):
+    return fake(body, **({"found": False, "citations": [], "answer": NOT_FOUND_LINE} | changes))
+
+
+def pick_reply(body, route):
+    """낱말 없이 물으면 찾지 못함, 고른 낱말이 오면 찾음."""
+    return fake(body, answer="가짜 다시 찾은 답", picked_term=body["picked_term"]) if body.get("picked_term") else miss(body)
+
+
+def open_missed(open_page, reask, ask=pick_reply, question="가짜 질문", **kw):
+    page, asks = open_page(ask=ask, with_asks=True, reask=reask, **kw)
+    open_chat(page, "washer-lg-fx25")
+    send(page, question)
+    wait_turns(page, 1)
+    return page, asks
+
+
+def term_button(page, term_with_ro):
+    return page.get_by_role("button", name=f"{term_with_ro} 찾기", exact=True)
+
+
+@pytest.mark.parametrize("reask", [lambda: Reask(on=False), lambda: Reask(on=True, config_status=503)], ids=["off", "503"])
+def test_reask_off_no_terms_request(open_page, reask):
+    r = reask()
+    page, _ = open_missed(open_page, r)
+    wait_until(page, lambda: r.config_hits == 1)
+    page.wait_for_load_state("networkidle")
+    assert r.calls == []
+    expect(page.locator(".reask")).to_have_count(0)
+    body = page.locator(".turn .answer-body")
+    assert body.evaluate("(b) => [...b.children].map((c) => c.tagName + '.' + c.className)") == ["P.answer", "A."]   # 지금과 같은 두 줄
+    send(page, "가짜 질문 2")
+    wait_turns(page, 2)
+    page.wait_for_load_state("networkidle")
+    assert r.config_hits == 1 and r.calls == []   # 공개 설정은 한 번 받고 기억한다
+
+
+def test_found_and_other_brand_never_ask_terms(open_page):
+    r = Reask(on=True, terms=WORDS)
+
+    def ask(body, route):
+        return miss(body, reason="other_brand") if "브랜드" in body["question"] else fake(body)
+
+    page = open_page(ask=ask, reask=r)
+    open_chat(page, "washer-lg-fx25")
+    for n, q in enumerate(("가짜 질문", "가짜 브랜드 질문"), 1):
+        send(page, q)
+        wait_turns(page, n)
+    page.wait_for_load_state("networkidle")
+    assert r.calls == [] and r.config_hits == 0
+
+
+def test_reask_box_copy_and_order(open_page):
+    r = Reask(on=True, terms=WORDS)
+    page, _ = open_missed(open_page, r)
+    box = page.get_by_role("group", name=ASK_LINE)
+    expect(box.locator("p")).to_have_text([ASK_LINE])
+    expect(box.get_by_role("button")).to_have_text(["제습으로 찾기", "송풍으로 찾기", "아니에요"])
+    assert page.locator(".turn .answer-body").evaluate("(b) => [...b.children].map((c) => c.className || c.tagName)") == ["answer", "A", "reask"]
+    expect(page.locator("#chat-status")).to_have_text(ASK_LINE)   # 화면 읽기 프로그램에 알림
+    expect(page.locator("#question")).to_be_focused()   # 포커스는 옮기지 않는다
+    assert r.calls == [{"model_id": "washer-lg-fx25", "question": "가린:가짜 질문"}]
+
+
+def test_reask_loading_copy_keeps_not_found_visible(open_page):
+    held = []
+    page, _ = open_missed(open_page, Reask(on=True, terms=lambda body, route: held.append(route)))
+    expect(page.locator(".reask")).to_have_text(LOADING_LINE)
+    expect(page.locator(".reask .progress")).to_be_visible()
+    expect(page.locator(".turn .answer")).to_have_text(NOT_FOUND_LINE)
+    expect(page.get_by_role("link", name="공식 고객센터에서 찾아보기")).to_be_visible()
+    expect(page.locator("#send")).to_be_enabled()   # 찾는 동안에도 새 질문을 보낼 수 있다
+    held[0].fulfill(json=terms_body("제습"))
+    expect(term_button(page, "제습으로")).to_be_visible()
+    expect(page.locator(".reask .progress")).to_have_count(0)
+
+
+@pytest.mark.parametrize("terms", [lambda b, r: (200, terms_body()), lambda b, r: (500, {"error_code": "SERVICE_UNAVAILABLE", "message": "가짜"}),
+                                   lambda b, r: r.abort(), lambda b, r: (200, {"terms": "제습"})], ids=["empty", "500", "network", "shape"])
+def test_reask_empty_or_error_shows_nothing(open_page, terms):
+    r = Reask(on=True, terms=terms)
+    page, _ = open_missed(open_page, r)
+    wait_until(page, lambda: r.calls)
+    expect(page.locator(".reask")).to_have_count(0)
+    expect(page.locator(".turn .answer")).to_have_text(NOT_FOUND_LINE)
+    expect(page.get_by_role("alert")).to_have_count(0)
+
+
+def test_pick_replaces_same_turn_and_storage(open_page):
+    held = []
+
+    def ask(body, route):
+        if body.get("picked_term"):
+            held.append((body, route))
+            return None
+        return miss(body)
+
+    page, _ = open_missed(open_page, Reask(on=True, terms=WORDS), ask)
+    term_button(page, "제습으로").click()
+    expect(page.locator('.turn[data-state="loading"]')).to_contain_text("설명서를 펴 보는 중…")   # 그 턴 자리에서 기다린다
+    expect(page.locator("#send")).to_be_disabled()
+    wait_until(page, lambda: held)
+    body, route = held[0]
+    route.fulfill(json=pick_reply(body, None)[1])
+    wait_turns(page, 1)
+    expect(page.locator(".turn .rewritten")).to_have_text(["'제습'으로 찾았어요"])
+    expect(page.locator(".turn .answer")).to_have_text("가짜 다시 찾은 답")
+    expect(page.locator(".reask")).to_have_count(0)
+    expect(page.locator("#send")).to_be_enabled()
+    [conv] = saved_conversations(page)
+    [turn] = conv["turns"]
+    assert (turn["kind"], turn["picked_term"], turn["question_masked"]) == ("answer", "제습", "가린:가짜 질문")
+    page.reload()   # 다시 연 대화에도 같은 줄이 보인다
+    page.locator("#landing-recent .conv-card").click()
+    expect(page.locator(".turn .rewritten")).to_have_text(["'제습'으로 찾았어요"])
+
+
+def test_pick_request_has_no_history(open_page):
+    page, asks = open_page(ask=lambda b, r: fake(b) if b["question"] == "앞 질문" else pick_reply(b, r), with_asks=True,
+                           reask=Reask(on=True, terms=WORDS))
+    open_chat(page, "washer-lg-fx25")
+    for n, q in enumerate(("앞 질문", "가짜 질문"), 1):
+        send(page, q)
+        wait_turns(page, n)
+    assert "history" in asks[1]
+    term_button(page, "제습으로").click()
+    expect(page.locator(".turn .answer").last).to_have_text("가짜 다시 찾은 답")
+    assert asks[2] == {"model_id": "washer-lg-fx25", "question": "가린:가짜 질문", "picked_term": "제습"}
+
+
+def test_pick_after_followup_keeps_original_bubble(open_page):
+    def ask(body, route):
+        if body["question"] == "앞 질문":
+            return fake(body)
+        return pick_reply(body, route) if body.get("picked_term") else miss(body, rewritten_question="바뀐 가짜 질문")
+
+    r = Reask(on=True, terms=WORDS)
+    page, asks = open_page(ask=ask, with_asks=True, reask=r)
+    open_chat(page, "washer-lg-fx25")
+    for n, q in enumerate(("앞 질문", "그건요?"), 1):
+        send(page, q)
+        wait_turns(page, n)
+    term_button(page, "제습으로").click()
+    expect(page.locator(".turn .answer").last).to_have_text("가짜 다시 찾은 답")
+    assert r.calls[0]["question"] == asks[2]["question"] == "바뀐 가짜 질문"
+    expect(page.locator(".turn .bubble").last).to_have_text("가린:그건요?")
+    turn = saved_conversations(page)[0]["turns"][1]
+    assert (turn["question_masked"], turn["rewritten_question"]) == ("가린:그건요?", "바뀐 가짜 질문")
+
+
+def test_pick_not_found_again_shows_line_and_no_box(open_page):
+    r = Reask(on=True, terms=WORDS)
+    page, _ = open_missed(open_page, r, lambda b, _: miss(b, **({"picked_term": "제습"} if b.get("picked_term") else {})))
+    term_button(page, "제습으로").click()
+    expect(page.locator(".turn .rewritten")).to_have_text(["'제습'으로도 찾지 못했어요"])
+    expect(page.locator(".turn .answer")).to_have_text(NOT_FOUND_LINE)
+    expect(page.get_by_role("link", name="공식 고객센터에서 찾아보기")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    expect(page.locator(".reask")).to_have_count(0)
+    assert len(r.calls) == 1   # 한 질문에 되묻는 것은 한 번
+
+
+@pytest.mark.parametrize("fail, message", [
+    (lambda r: (504, {"error_code": "AI_TIMEOUT", "message": "가짜 오류입니다(테스트)"}), "가짜 오류입니다(테스트)"),
+    (lambda r: r.abort(), "일시적인 문제가 생겼어요. 잠시 후 다시 시도해 주세요")], ids=["server", "network"])
+def test_pick_error_keeps_buttons(open_page, fail, message):
+    tries = []
+
+    def ask(body, route):
+        if body.get("picked_term"):
+            tries.append(body)
+            if len(tries) == 1:
+                return fail(route)
+        return pick_reply(body, route)
+
+    r = Reask(on=True, terms=WORDS)
+    page, _ = open_missed(open_page, r, ask)
+    term_button(page, "제습으로").click()
+    expect(page.locator(".reask").get_by_role("alert")).to_have_text(message)
+    expect(page.locator(".turn .answer")).to_have_text(NOT_FOUND_LINE)
+    expect(page.locator(".reask").get_by_role("button")).to_have_count(3)
+    expect(page.locator("#send")).to_be_enabled()
+    assert saved_conversations(page)[0]["turns"][0]["kind"] == "not_found"
+    term_button(page, "제습으로").click()   # 다시 누를 수 있다
+    expect(page.locator(".turn .answer")).to_have_text("가짜 다시 찾은 답")
+    assert len(r.calls) == 1
+
+
+def test_dismiss_copy(open_page):
+    page, asks = open_missed(open_page, Reask(on=True, terms=WORDS))
+    page.get_by_role("button", name="아니에요").click()
+    expect(page.locator(".reask")).to_have_text(DISMISSED_LINE)
+    expect(page.locator(".reask").get_by_role("button")).to_have_count(0)
+    expect(page.locator("#question")).to_be_focused()   # 누른 버튼이 사라져도 포커스가 body로 떨어지지 않게
+    assert len(asks) == 1
+
+
+def test_reask_keyboard(open_page):
+    page, asks = open_missed(open_page, Reask(on=True, terms=WORDS))
+    expect(term_button(page, "제습으로")).to_be_visible()
+    page.evaluate("document.activeElement.blur()")
+    tab_to(page, ".reask-pick")
+    page.wait_for_timeout(50)
+    assert ring(page) == RING_SURFACE
+    page.keyboard.press("Enter")
+    expect(page.locator(".turn .answer")).to_have_text("가짜 다시 찾은 답")
+    assert asks[1]["picked_term"] == "제습"
+
+
+def test_late_terms_dropped_after_new_question(open_page):
+    held = []
+
+    def terms(body, route):
+        if body["question"] == "가린:가짜 질문":
+            held.append(route)
+            return None
+        return 200, terms_body()
+
+    r = Reask(on=True, terms=terms)
+    page, _ = open_missed(open_page, r, lambda b, _: miss(b) if b["question"] == "가짜 질문" else fake(b))
+    wait_until(page, lambda: held)
+    send(page, "가짜 질문 2")
+    wait_turns(page, 2)
+    before = stored(page)
+    with page.expect_response("**/api/ask/terms"):
+        held[0].fulfill(json=terms_body(*WORDS))
+    page.wait_for_timeout(100)
+    expect(page.locator(".reask")).to_have_count(0)
+    expect(page.locator(".turn .answer").last).to_have_text("가짜 답입니다(테스트): 가짜 질문 2")
+    assert stored(page) == before and page.locator("#chat-status").text_content() != ASK_LINE
+
+
+def test_late_terms_dropped_in_other_chat(open_page):
+    held = []
+    page, _ = open_missed(open_page, Reask(on=True, terms=lambda b, route: held.append(route)))
+    wait_until(page, lambda: held)
+    before = stored(page)
+    open_chat(page, "aircon-lg-sq06fa1wds")
+    with page.expect_response("**/api/ask/terms"):
+        held[0].fulfill(json=terms_body(*WORDS))
+    page.wait_for_timeout(100)
+    expect(page.locator(".turn")).to_have_count(0)
+    expect(page.locator(".reask")).to_have_count(0)
+    assert stored(page) == before and page.locator("#chat-status").text_content() == ""
+
+
+def test_reopened_conversation_has_no_box(open_page):
+    r = Reask(on=True, terms=WORDS)
+    page, _ = open_missed(open_page, r)
+    expect(term_button(page, "제습으로")).to_be_visible()
+    assert "제습" not in stored(page)   # 고르지 않은 후보는 저장하지 않는다
+    page.reload()
+    page.locator("#landing-recent .conv-card").click()
+    wait_turns(page, 1)
+    page.wait_for_load_state("networkidle")
+    expect(page.locator(".reask")).to_have_count(0)
+    assert len(r.calls) == 1
+
+
+def test_pick_after_conversation_deleted_not_resurrected(open_page):
+    held = []
+
+    def ask(body, route):
+        if body.get("picked_term"):
+            held.append((body, route))
+            return None
+        return miss(body)
+
+    page, _ = open_missed(open_page, Reask(on=True, terms=WORDS), ask, init=ASK_BODIES_READ)
+    term_button(page, "제습으로").click()
+    wait_until(page, lambda: held)
+    open_drawer(page)
+    delete_button(page, "가린:가짜 질문").click()
+    page.keyboard.press("Escape")
+    expect(page.locator(".turn")).to_have_count(0)
+    body, route = held[0]
+    route.fulfill(json=pick_reply(body, None)[1])
+    page.wait_for_function("window.__askBodiesRead === 2")
+    assert saved_conversations(page) == []
+    expect(page.locator(".turn")).to_have_count(0)
+
+
+def test_pick_answer_reaches_reopened_same_conversation(open_page):
+    held = []
+
+    def ask(body, route):
+        if body.get("picked_term"):
+            held.append((body, route))
+            return None
+        return miss(body)
+
+    page, _ = open_missed(open_page, Reask(on=True, terms=WORDS), ask)
+    conv_hash = page.evaluate("location.hash")
+    term_button(page, "제습으로").click()
+    wait_until(page, lambda: held)
+    open_chat(page, "aircon-lg-sq06fa1wds")
+    page.evaluate("(h) => { location.hash = h; }", conv_hash)
+    wait_turns(page, 1)
+    expect(page.locator(".turn .answer")).to_have_text(NOT_FOUND_LINE)
+    body, route = held[0]
+    route.fulfill(json=pick_reply(body, None)[1])
+    expect(page.locator(".turn .answer")).to_have_text("가짜 다시 찾은 답")   # 다시 연 사본도 새 답으로 바뀐다
+    expect(page.locator(".turn")).to_have_count(1)
+    assert [t["kind"] for t in saved_conversations(page)[0]["turns"]] == ["answer"]
+
+
+def test_reask_buttons_fit_360(open_page):
+    page, _ = open_missed(open_page, Reask(on=True, terms=["가" * 20, "나" * 20, "다" * 20]))
+    expect(page.locator(".reask-pick")).to_have_count(3)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    boxes = page.locator(".reask button").evaluate_all("(bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return [r.height, r.right, b.closest('.reask').getBoundingClientRect().right]; })")
+    assert len(boxes) == 4 and all(h >= 44 and right <= box_right for h, right, box_right in boxes)

@@ -92,6 +92,14 @@ test("toStoredTurn: 키는 정확히 6개, question 없음, kind 정하기", () 
   assert.equal(toStoredTurn({ ...base, found: false, reason: "other_brand" }).kind, "other_brand");
 });
 
+test("toStoredTurn은 picked_term이 없으면 지금 6개 키 그대로", () => {
+  const base = { found: true, answer: "답", citations: [], question_masked: "질문", rewritten_question: null, reason: null };
+  for (const r of [base, { ...base, picked_term: undefined }, { ...base, picked_term: null }]) {
+    assert.deepEqual(Object.keys(toStoredTurn(r)).sort(), ["answer", "citations", "found", "kind", "question_masked", "rewritten_question"]);
+  }
+  assert.equal(toStoredTurn({ ...base, picked_term: "제습" }).picked_term, "제습");
+});
+
 test("makeTitle: 앞 30자(코드 포인트 단위)", () => {
   assert.equal(makeTitle("가".repeat(40)), "가".repeat(30));
   assert.equal(makeTitle("짧은 질문"), "짧은 질문");
