@@ -1,0 +1,18 @@
+[
+ {"card": "g1", "model_id": "washer-samsung-wd90h25", "expected_ref": "manual:26|manual:27|manual:28|manual:29|manual:32|manual:35", "type": "paraphrase", "text": "빨래할 때마다 세제를 재서 넣는 게 귀찮아요."},
+ {"card": "g2", "model_id": "washer-samsung-wd90h25", "expected_ref": "manual:15|manual:31|manual:46|manual:47", "type": "paraphrase", "text": "세탁기 화면 글씨가 작아서 부모님이 보기 힘들어하세요."},
+ {"card": "g3", "model_id": "washer-samsung-wd90h25", "expected_ref": "manual:17|manual:54|manual:55|manual:72|chunk:333|chunk:334|chunk:335", "type": "paraphrase", "text": "빨래가 끝났는데 물이 안 빠지고 통 안에 고여 있어요."},
+ {"card": "g4", "model_id": "washer-samsung-wd90h25", "expected_ref": "", "type": "trap", "text": "세탁기 겉에 시트지를 붙여서 색을 바꾸고 싶어요."},
+ {"card": "g5", "model_id": "washer-lg-fx25", "expected_ref": "manual:17|manual:18|manual:20|manual:21|manual:24|manual:25|manual:26|manual:33|manual:34|manual:56|manual:57", "type": "paraphrase", "text": "피부가 예민해서 빨래에 세제가 남지 않게 하고 싶어요."},
+ {"card": "g6", "model_id": "washer-lg-fx25", "expected_ref": "manual:24|manual:30|manual:34", "type": "paraphrase", "text": "손으로 빤 옷에서 물이 뚝뚝 떨어져서 물기만 빼고 싶어요."},
+ {"card": "g7", "model_id": "washer-lg-fx25", "expected_ref": "manual:9|manual:15|manual:25|manual:46|manual:47|manual:52|manual:55|manual:57|manual:58|manual:59|chunk:303|chunk:304|chunk:305", "type": "paraphrase", "text": "세탁기가 돌아갈 때 덜컹거리고 너무 시끄러워요."},
+ {"card": "g8", "model_id": "washer-lg-fx25", "expected_ref": "", "type": "trap", "text": "쓰던 세탁기를 중고로 팔려는데 얼마를 받으면 될지 모르겠어요."},
+ {"card": "g9", "model_id": "aircon-lg-sq06fa1wds", "expected_ref": "manual:13|manual:18|manual:40", "type": "paraphrase", "text": "리모컨을 잃어버렸는데 에어컨을 켜고 싶어요."},
+ {"card": "g10", "model_id": "aircon-lg-sq06fa1wds", "expected_ref": "manual:19|manual:28|manual:29", "type": "paraphrase", "text": "덥지는 않은데 공기가 답답해서 에어컨으로 바람만 쐬고 싶어요."},
+ {"card": "g11", "model_id": "aircon-lg-sq06fa1wds", "expected_ref": "manual:18|manual:50|manual:51", "type": "paraphrase", "text": "에어컨을 켜려고 하는데 아무 반응이 없어요."},
+ {"card": "g12", "model_id": "aircon-lg-sq06fa1wds", "expected_ref": "", "type": "trap", "text": "전셋집이라 벽에 구멍을 내지 않고 에어컨을 달고 싶어요."},
+ {"card": "g13", "model_id": "washer-lg-fx21wnc", "expected_ref": "manual:11|manual:12|manual:13|manual:31|manual:34", "type": "paraphrase", "text": "세탁기에서 고를 수 있는 빨래 방식이 몇 개 없어서 더 많았으면 좋겠어요."},
+ {"card": "g14", "model_id": "washer-lg-fx21wnc", "expected_ref": "manual:8|manual:24|manual:25", "type": "paraphrase", "text": "산에 다녀와서 땀에 젖은 등산복을 빨아야 해요."},
+ {"card": "g15", "model_id": "washer-lg-fx21wnc", "expected_ref": "manual:7|manual:8|manual:9|manual:45|manual:46|manual:47|manual:48|manual:51|chunk:299|chunk:300", "type": "paraphrase", "text": "세탁기 뒤쪽 물 들어오는 데서 물이 조금씩 새요."},
+ {"card": "g16", "model_id": "washer-lg-fx21wnc", "expected_ref": "", "type": "trap", "text": "빨래하고 나온 물을 버리지 않고 모아서 청소할 때 쓰고 싶어요."}
+]

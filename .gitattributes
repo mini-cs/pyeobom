@@ -46,3 +46,7 @@ docs/superpowers/specs/2026-12-26-reask-design.md text eol=lf
 docs/superpowers/plans/2026-12-26-reask-plan.md text eol=lf
 app/answer/prompts/reask_v1.txt text eol=lf
 measure/reask_preview_refs.csv text eol=lf
+# v4.1 되묻기 확인용 세트: 카드·안내문·CSV는 SHA-256을 적어 두므로 줄 끝을 LF로
+evaluation/reask_confirm_v41_cards.json text eol=lf
+evaluation/reask_gemini_prompt_v41.txt text eol=lf
+evaluation/reask_confirm_v41.csv text eol=lf
