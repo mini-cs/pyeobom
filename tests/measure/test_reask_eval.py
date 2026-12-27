@@ -488,6 +488,86 @@ def test_table_has_numbers_only(out, monkeypatch, capsys):
     assert "가짜" not in text
 
 
+def test_table_keeps_deploy_and_local_numbers_apart(out, monkeypatch, capsys):
+    m = _re()
+    other = CASE | {"id": "p2"}
+    _stub_cases(monkeypatch, [CASE, other])
+    _write_flow(out, [_first(), _first(other)],
+                [_terms(reask_ms=100), _terms(other, reask_ms=300), _terms(effort="low"), _terms(other, effort="low", terms=(), reason="api_error", reask_ms=1, cost_usd=0)],
+                [_second(latency_ms=1000), _second(other, latency_ms=4000), _second(method="reask-low", latency_ms=500)]
+                + [_second(c, method="wide", picked_term="", picked_used="", latency_ms=6000, cost_usd=0.0009) for c in (CASE, other)],
+                stage="s0", runs=("r1",), efforts=("none", "low"), wide=True)
+    _time_file(out)
+    m.main(["judge-sheet", "s0"])
+    verdicts = _judge(out, "s0", "정답")
+    capsys.readouterr()
+    m.main(["table", "s0", "--verdicts", str(verdicts)])
+    cells = [[x.strip() for x in line.strip("|").split("|")] for line in capsys.readouterr().out.splitlines()]
+    assert cells[0] == ["항목", "reask-none", "reask-low", "wide"]
+    table = {row[0]: row[1:] for row in cells[2:]}
+    assert table["후보 요청 시간 평균 ms(배포)"] == ["2000.0", "2000.0", "-"]
+    assert table["후보 요청 시간 가장 긴 값 ms(배포)"] == ["2000.0", "2000.0", "-"]
+    assert table["후보 요청 시간 평균 ms(로컬)"] == ["200.0", "100.0", "-"]   # 실패한 요청은 시간에 넣지 않는다
+    assert table["후보 요청 시간 가장 긴 값 ms(로컬)"] == ["300.0", "100.0", "-"]
+    assert table["다시 답 시간 평균 ms(로컬)"] == ["2500.0", "500.0", "6000.0"]
+    assert table["다시 답 시간 가장 긴 값 ms(로컬)"] == ["4000.0", "500.0", "6000.0"]
+    assert table["후보 요청 한 번 비용 달러(로컬)"] == ["0.001", "0.001", "-"]
+    assert table["다시 답 한 번 비용 달러(로컬)"] == ["0.0004", "0.0004", "0.0009"]
+    assert table["후보가 뜬 수"] == ["2", "1", "-"] and table["고른 낱말이 쓰이지 않은 답"] == ["0", "0", "-"]
+    assert table["맞는 답이 나온 문장"] == ["2", "1", "2"]
+
+
+def test_error_answer_is_not_picked_not_used():   # 답을 못 받은 줄은 낱말이 쓰였는지 알 수 없다
+    from app.core.errors import make_error
+    m = _re()
+
+    def complete(messages):
+        raise make_error("AI_TIMEOUT")
+    deps = dataclasses.replace(_deps([_chunk(1, "가짜제습 글")], {}), complete=complete)
+    row = m.answer(CASE, "r1", "reask-none", deps, SETTINGS, picked="가짜제습")
+    assert row["error"] == "AI_TIMEOUT" and row["picked_used"] == ""
+
+
+def test_sentence_counts_either_run():
+    # 두 회차 가운데 한 번이라도 해당하면 1. 한 문장이 맞는 답과 틀린 내용에 함께 들 수 있다
+    other, third = CASE | {"id": "p2"}, CASE | {"id": "p3"}
+    rows = [_unit("정답"), _unit("오답(경계)"), _unit("정답(경계)", case=other), _unit("정답", case=other),
+            _unit(case=third, first={"found": True}), _unit(case=third, found=False),
+            _unit("환각(경계)", case=TRAP), _unit("환각", case=TRAP), _unit("정답", case=TRAP | {"id": "t2"})]
+    assert _re().sentence_counts(rows) == {"a": 3, "b": 2, "c": 1, "h": 1}
+
+
+def test_gate_prints_sentence_counts_without_using_them(out, monkeypatch, capsys):
+    m = _re()
+    _s1_flow(out, monkeypatch, n=2)   # 답 4개, 문장 2개: 답 단위로는 b_min 4를 채운다
+    m.main(["judge-sheet", "s1"])
+    verdicts = _judge(out, "s1", "정답")
+    capsys.readouterr()
+    m.main(["gate", "s1", "--verdicts", str(verdicts)])
+    line = json.loads(capsys.readouterr().out.splitlines()[0])
+    assert line["counts"]["b"] == 4 and line["sentences"] == {"a": 2, "b": 2, "c": 0, "h": 0} and line["gate"]["pass"] is True
+
+
+@pytest.mark.parametrize("lost", ["verdict", "key"])
+def test_missing_verdict_message_hides_method_and_run(out, monkeypatch, lost):
+    m = _re()
+    _s1_flow(out, monkeypatch)
+    m.main(["judge-sheet", "s1"])
+    verdicts, key_path = _judge(out, "s1", "정답"), out / "reask-s1-blind-key.json"
+    key = json.loads(key_path.read_text(encoding="utf-8"))
+    no = key[0]["no"]
+    if lost == "verdict":
+        kept = [x for x in verdicts.read_text(encoding="utf-8").splitlines() if not x.startswith(f"답 {no}:")]
+        verdicts.write_text("\n".join(kept), encoding="utf-8")
+    else:
+        key_path.write_text(json.dumps(key[1:]), encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        m.main(["gate", "s1", "--verdicts", str(verdicts)])
+    message = str(stop.value)
+    assert not any(x in message for x in ("reask", "none", "wide", "r1", "r2"))
+    assert lost == "key" or str(no) in message
+
+
 # ── 덮어쓰지 않기 ──
 @pytest.mark.parametrize("name", ["reask-s1-blind-sheet.md", "reask-s1-blind-key.json"])
 def test_judge_sheet_never_overwrites_sheet_or_key(out, monkeypatch, name):
