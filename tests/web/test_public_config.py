@@ -40,3 +40,15 @@ def test_public_config_503_when_missing(client, monkeypatch, missing):
     res = client.get("/api/public-config")
     assert res.status_code == 503
     assert res.json()["error_code"] == "LOGIN_UNAVAILABLE"
+
+
+def test_public_config_unchanged_when_off(client):  # 되묻기(v4.1): 꺼짐이면 지금 운영과 같은 키 둘뿐
+    assert set(client.get("/api/public-config").json()) == {"supabase_url", "supabase_anon_key"}
+
+
+def test_public_config_has_reask_only_when_on(client, monkeypatch):
+    monkeypatch.setenv("REASK_MODEL", "gpt-6-luna")
+    get_settings.cache_clear()
+    res = client.get("/api/public-config")
+    assert res.json() == {"supabase_url": FAKE["SUPABASE_URL"], "supabase_anon_key": FAKE["SUPABASE_ANON_KEY"], "reask": True}
+    assert "gpt-6-luna" not in res.text
