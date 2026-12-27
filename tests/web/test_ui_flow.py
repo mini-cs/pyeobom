@@ -1863,6 +1863,41 @@ def test_reask_empty_or_error_shows_nothing(open_page, terms):
     expect(page.get_by_role("alert")).to_have_count(0)
 
 
+def test_reask_loading_line_disappears_after_15s(open_page):  # 후보 응답이 오지 않아도 "찾는 중"이 남지 않게. 화면의 가짜 시계로 15초를 넘긴다
+    held = []
+    page, _ = open_page(ask=pick_reply, with_asks=True, reask=Reask(on=True, terms=lambda body, route: held.append(route)))
+    page.clock.install()
+    open_chat(page, "washer-lg-fx25")
+    send(page, "가짜 질문")
+    wait_until(page, lambda: held)
+    page.clock.run_for(10_000)
+    expect(page.locator(".reask")).to_have_text(LOADING_LINE)   # 정상 요청(배포에서 잰 가장 긴 값 4.4초)은 끊지 않는다
+    page.clock.run_for(5_000)
+    expect(page.locator(".reask")).to_have_count(0)
+    expect(page.locator(".turn .answer")).to_have_text(NOT_FOUND_LINE)
+    expect(page.get_by_role("link", name="공식 고객센터에서 찾아보기")).to_be_visible()
+    expect(page.get_by_role("alert")).to_have_count(0)
+    held[0].fulfill(json=terms_body(*WORDS))   # 제한 뒤에 늦게 온 후보
+    page.wait_for_timeout(100)
+    expect(page.locator(".reask")).to_have_count(0)
+    assert page.locator("#chat-status").text_content() != ASK_LINE
+    send(page, "가짜 질문 2")
+    wait_turns(page, 2)
+
+
+def test_pick_request_has_no_15s_limit(open_page):  # 다시 답을 받는 요청은 보통 질문과 같이 끝까지 기다린다
+    held = []
+    page, _ = open_page(ask=lambda b, route: held.append(route) if b.get("picked_term") else miss(b), with_asks=True, reask=Reask(on=True, terms=WORDS))
+    page.clock.install()
+    open_chat(page, "washer-lg-fx25")
+    send(page, "가짜 질문")
+    term_button(page, "제습으로").click()
+    wait_until(page, lambda: held)
+    page.clock.run_for(20_000)
+    held[0].fulfill(json=fake({"question": "가짜 질문"}, answer="가짜 다시 찾은 답", picked_term="제습")[1])
+    expect(page.locator(".turn .answer")).to_have_text("가짜 다시 찾은 답")
+
+
 def test_pick_replaces_same_turn_and_storage(open_page):
     held = []
 
