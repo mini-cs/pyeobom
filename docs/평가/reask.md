@@ -306,6 +306,7 @@ AI를 부르기 전에 적는다. 앞의 두 줄과 `/api/health`는 설계 6절
 - 반영 뒤 확인 판정지(답 번호 55개): `reask-after-blind-key.json` SHA-256(2026-12-27, 판정 전). 줄바꿈이 CRLF라 두 값을 적는다
   - 저장소에 들어가는 내용(LF) 기준: `488d4c451eba40d72c031e1766cfc6d34a19cab325f9bc1c074797921846229a`
   - 디스크 파일 그대로(도구 출력): `3426d164ace1b97827aff2680dad7f0d3cb0bad18cc65c5bd358329a6448ae9f`
+- 반영 뒤 확인 판정 파일(답 55개): `reask-after-verdicts.txt` SHA-256 `52674f9b53afa29fdfcdfe2f5e720d262eada8783a550ed5118b40de129b08f2`(2026-12-27, 대응표를 열기 전). 판정 대응표의 두 해시는 판정 뒤에도 위 값과 같음
 
 ## 고르기
 
