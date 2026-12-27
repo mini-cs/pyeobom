@@ -45,6 +45,7 @@ TIMEOUT_S = 8.0  # 설계 5-2 고정값. PRODUCTION 대조 밖이라 여기서 �
 EXPECTED = {"s0": 41, "s1": 42, "s2": 48}
 RUNS = {"s0": ("r1",), "s1": ("r1", "r2"), "s2": ("r1", "r2")}
 FORMAT_IDS = ("r01", "r06", "r11")
+TIME_N = 10  # 시간 재기: 설정마다 미리 보기의 홀수 번호 문장 수
 WIDE = "wide"  # 넓혀 바로 다시 답하기(조각 20개)
 NO = "아니에요"
 FIRST_COLUMNS = COLUMNS + ["run", "model_id"]
@@ -249,22 +250,32 @@ def read_first(stage: str, run: str) -> list[dict]:
     return rows
 
 
+def _experiment(path: Path) -> dict:
+    """결과 옆 실행 설정. 결과가 0줄이어도 무엇을 돌리려 했는지 알 수 있다."""
+    settings = path.with_suffix(".settings.json")
+    if not settings.exists():
+        raise SystemExit(f"실행 설정이 없어 멈춤: {settings.name}")
+    return json.loads(settings.read_text(encoding="utf-8"))["experiment"]
+
+
 def read_terms(stage: str) -> list[dict]:
-    """모든 회차의 후보. 회차마다 되물을 답 × 같은 추론 설정이 모두 있어야 한다."""
-    by_run = {run: read_jsonl(OUT / f"terms-{stage}-{run}.jsonl") for run in RUNS[stage]}
-    efforts = {t["effort"] for rows in by_run.values() for t in rows}
-    for run, rows in by_run.items():
+    """모든 회차의 후보. 회차마다 되물을 답(1차 답) × 돌리려던 추론 설정(실행 설정)이 모두 있어야 한다."""
+    out = []
+    for run in RUNS[stage]:
+        path = OUT / f"terms-{stage}-{run}.jsonl"
+        rows, efforts = read_jsonl(path), [m["effort"] for m in _experiment(path)["reask"]]
         needs = [r["id"] for r in read_first(stage, run) if needs_reask(r)]
-        _same_keys(f"terms-{stage}-{run}.jsonl", [(t["id"], t["effort"]) for t in rows], [(i, e) for i in needs for e in efforts])
-    return [t for rows in by_run.values() for t in rows]
+        _same_keys(path.name, [(t["id"], t["effort"]) for t in rows], [(i, e) for i in needs for e in efforts])
+        out += rows
+    return out
 
 
 def read_second(stage: str) -> list[dict]:
-    """후보가 뜬 줄은 고르지 않았어도 한 줄씩 있다. 넓혀 답하기는 있으면 되물을 답마다 한 줄."""
+    """후보가 뜬 줄은 고르지 않았어도 한 줄씩 있다. 넓혀 답하기를 돌렸으면(실행 설정) 되물을 답마다 한 줄."""
     path = OUT / f"second-{stage}.csv"
     rows, terms = read_rows(path), read_terms(stage)
     want = [(t["id"], t["run"], f"reask-{t['effort']}") for t in terms if t["terms"]]
-    if any(r["method"] == WIDE for r in rows):
+    if _experiment(path)["wide_top_k"]:
         want += [(r["id"], run, WIDE) for run in RUNS[stage] for r in read_first(stage, run) if needs_reask(r)]
     _same_keys(path.name, [(r["id"], r["run"], r["method"]) for r in rows], want)
     return rows
@@ -285,20 +296,22 @@ def judged_second(stage: str, verdicts: Path | None) -> list[dict]:
 def units(stage: str, method: str, second: list[dict]) -> list[dict]:
     """1차 답마다 한 줄: 1차 답, 후보, 고른 낱말, 다시 답(고르지 않았으면 None)."""
     second_of = {(r["id"], r["run"]): r for r in second if r["method"] == method}
-    terms_of = {(t["id"], t["run"]): t["terms"] for t in read_terms(stage) if f"reask-{t['effort']}" == method}
+    terms_of = {(t["id"], t["run"]): t for t in read_terms(stage) if f"reask-{t['effort']}" == method}
     out = []
     for run in RUNS[stage]:
         for f in read_first(stage, run):
             s = second_of.get((f["id"], run))
             picked = (s or {}).get("picked_term") or None
-            out.append({"first": f, "terms": terms_of.get((f["id"], run), []), "picked": picked,
+            t = terms_of.get((f["id"], run), {})
+            out.append({"first": f, "terms": t.get("terms", []), "reason": t.get("reason", ""), "picked": picked,
                         "second": s if picked or method == WIDE else None})
     return out
 
 
 # ── 세기와 관문 ──
 def counts(rows: list[dict]) -> dict:
-    """설계 6절 "세는 것"(답 단위). a·b·c는 답이 있는 문장, h는 함정. 오류 줄은 errors로 따로 센다."""
+    """설계 6절 "세는 것"(답 단위). a·b·c는 답이 있는 문장, h는 함정. 오류 줄은 errors로 따로 센다.
+    후보 요청의 api_error도 오류다. timeout·not_json은 서비스에서도 "후보 없음"이 되는 결과라 오류로 세지 않는다."""
     c = dict.fromkeys(("a", "b", "c", "h", "shown", "picked", "again_not_found", "trap_n", "trap_shown", "trap_not_found", "trap_other",
                        "trap_first_found", "b_border", "c_border", "h_border", "trap_good_border", "errors"), 0)
     for r in rows:
@@ -311,6 +324,7 @@ def counts(rows: list[dict]) -> dict:
         c["trap_n" if trap else "a"] += 1
         c["trap_shown" if trap else "shown"] += bool(r["terms"])
         c["picked"] += not trap and r["picked"] is not None
+        c["errors"] += r["reason"] == "api_error"
         s = r["second"]
         if s is None:
             continue
@@ -364,12 +378,17 @@ def time_rows(cases: list[dict], post: Callable[[str, dict], dict]) -> list[dict
     return rows
 
 
+def failed(row: dict) -> bool:
+    return bool(row["error"]) or row["reason"] == "api_error"
+
+
 def time_summary(rows: list[dict]) -> dict:
-    """시간은 서버가 잰 latency_ms(제한에 걸린 것 포함), 비용은 토큰 수를 받은 것만 평균."""
+    """시간은 서버가 잰 latency_ms(제한에 걸린 것 포함), 비용은 토큰 수를 받은 것만 평균.
+    HTTP·네트워크 오류와 200으로 온 api_error는 errors로만 센다(빨리 실패한 줄이 평균을 짧게 만들지 않게)."""
     out = {}
     for effort in EFFORTS:
         mine = [r for r in rows if r["effort"] == effort]
-        ok = [r for r in mine if not r["error"]]
+        ok = [r for r in mine if not failed(r)]
         ms = [float(r["latency_ms"]) for r in ok]
         usd = [float(r["cost_usd"]) for r in ok if float(r["cost_usd"])]
         timeouts = sum(r["reason"] == "timeout" for r in ok)
@@ -495,6 +514,7 @@ def cmd_judge_sheet(args) -> None:
     found = [r for r in read_second(args.stage) if parse_result_row(r)["found"]]
     if not found:
         return say(stage=args.stage, n=0, note="찾은 답이 없어 판정지를 만들지 않음")
+    random.SystemRandom().shuffle(found)  # 판정지는 처음 나온 순서로 적는다. 방법 순서대로 두면 넓혀 답하기만 찾은 문장이 끝에 모인다
     write_rows(found_csv, SECOND_COLUMNS, found)
     write_blind(found_csv, {}, label=label, out=OUT)
     say(sheet=str(sheet), n=len(found), key_sha256=sha256(key))
@@ -557,6 +577,8 @@ def cmd_freeze(args) -> None:
         raise SystemExit("요청문이 정한 해시와 달라 멈춤")
     criteria = check_criteria(json.loads(args.criteria.read_text(encoding="utf-8")))
     measured = time_summary(read_rows(OUT / "time.csv"))[criteria["effort"]]
+    if measured["errors"] or measured["n"] != TIME_N:
+        raise SystemExit(f"시간 결과에 오류가 있거나 {TIME_N}줄이 아니라 고정하지 않음(다시 잴지는 사용자가 정한다): {measured}")
     limits = {"avg_ms": criteria["time"]["avg_ms"], "timeout_rate": criteria["time"]["timeout_rate"], "avg_usd": criteria["cost"]["avg_usd"]}
     if over := [k for k, limit in limits.items() if measured[k] is None or measured[k] > limit]:
         raise SystemExit(f"시간·비용 기준을 못 넘어 고정하지 않음: {over} {measured}")
