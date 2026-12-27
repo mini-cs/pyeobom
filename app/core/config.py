@@ -34,8 +34,8 @@ class Settings:
     refine_reasoning_effort: str = "none"
     refine_timeout_s: float = 3.0
     refine_max_output_tokens: int = 300
-    reask_model: str = ""  # 되묻기(v4.1) 후보 낱말 모델. 비면 꺼짐(지금 운영). 답변 모델과 따로 고정
-    reask_reasoning_effort: str = "none"
+    reask_model: str = ""  # 되묻기(v4.1) 후보 낱말 모델. 비면 꺼짐. 답변 모델과 따로 고정
+    reask_reasoning_effort: str = "low"  # 결정기록 048에서 고정하고 잰 값. 비워 두면 low
     reask_timeout_s: float = 8.0
     reask_max_output_tokens: int = 1000  # 추론 토큰 포함(low까지 담게)
     # 2차 요청 흐름(Task 5). 화면에 내려가는 것은 supabase_url·supabase_anon_key 둘뿐(/api/public-config)
@@ -88,7 +88,7 @@ def get_settings() -> Settings:
         refine_timeout_s=float(env("REFINE_TIMEOUT_S") or 3),
         refine_max_output_tokens=int(env("REFINE_MAX_OUTPUT_TOKENS") or 300),
         reask_model=env("REASK_MODEL", ""),
-        reask_reasoning_effort=env("REASK_REASONING_EFFORT") or "none",
+        reask_reasoning_effort=env("REASK_REASONING_EFFORT") or "low",
         reask_timeout_s=float(env("REASK_TIMEOUT_S") or 8),
         reask_max_output_tokens=int(env("REASK_MAX_OUTPUT_TOKENS") or 1000),
         supabase_url=env("SUPABASE_URL", ""),
