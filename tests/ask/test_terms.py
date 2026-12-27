@@ -112,8 +112,18 @@ def test_terms_non_debug_keys(fake):
 
 def test_terms_debug_adds_numbers(client):
     r = client.post("/api/ask/terms?debug=true", json={"model_id": "washer-a", "question": Q}).json()
-    assert set(r) == {"terms", "reason", "latency_ms", "dropped", "reask_ms", "input_tokens", "output_tokens", "retrieved_chunk_ids"}
+    assert set(r) == {"terms", "reason", "latency_ms", "dropped", "reask_ms", "input_tokens", "output_tokens", "retrieved_chunk_ids",
+                      "reasoning_effort", "reasoning_tokens"}
     assert (r["dropped"], r["input_tokens"], r["output_tokens"], r["retrieved_chunk_ids"]) == (2, 100, 10, [4, 9])
+    assert (r["reasoning_effort"], r["reasoning_tokens"]) == ("none", 0)   # AI가 추론 토큰 수를 주지 않으면 0
+
+
+def test_terms_debug_reports_server_effort_and_reasoning_tokens(fake):  # 미리보기 두 배포의 추론 설정이 뒤바뀐 것을 time이 알아채게
+    fake.result = replace(fake.result, usage={"input_tokens": 100, "output_tokens": 10, "reasoning_tokens": 7})
+    low = replace(ON, reask_reasoning_effort="low")
+    r = suggest_terms("washer-a", Q, fake.deps, low, debug=True)
+    assert (r["reasoning_effort"], r["reasoning_tokens"]) == ("low", 7)
+    assert suggest_terms("washer-a", Q, fake.deps, replace(low, reask_model=""), debug=True) == OFF_BODY
 
 
 def test_terms_unexpected_error_hides_message(client, fake, caplog):
