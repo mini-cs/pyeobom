@@ -69,7 +69,8 @@ def suggest_terms(model_id: str, question: str, deps: Deps, settings: Settings, 
     body = {"terms": result.terms, "reason": result.reason, "latency_ms": _ms(start)}
     if debug:
         body |= {"dropped": result.dropped, "reask_ms": reask_ms, "input_tokens": result.usage.get("input_tokens", 0),
-                 "output_tokens": result.usage.get("output_tokens", 0), "retrieved_chunk_ids": [c.id for c in chunks]}
+                 "output_tokens": result.usage.get("output_tokens", 0), "retrieved_chunk_ids": [c.id for c in chunks],
+                 "reasoning_effort": settings.reask_reasoning_effort, "reasoning_tokens": result.usage.get("reasoning_tokens", 0)}
     return body
 
 
