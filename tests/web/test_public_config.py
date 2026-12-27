@@ -20,6 +20,7 @@ SERVER_ONLY = ("SUPABASE_SERVICE_KEY", "RESEND_API_KEY", "NOTIFY_WEBHOOK_SECRET"
 def client(monkeypatch):
     for key, value in FAKE.items():
         monkeypatch.setenv(key, value)
+    monkeypatch.delenv("REASK_MODEL", raising=False)  # deepeval 플러그인이 로컬 .env를 읽어 올려도 꺼진 상태에서 시작
     get_settings.cache_clear()
     yield TestClient(create_app())
     get_settings.cache_clear()
