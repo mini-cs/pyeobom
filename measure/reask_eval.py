@@ -53,7 +53,8 @@ FIRST_COLUMNS = COLUMNS + ["run", "model_id"]
 SECOND_COLUMNS = FIRST_COLUMNS + ["picked_term", "picked_used"]
 TIME_COLUMNS = ["id", "effort", "reason", "latency_ms", "client_ms", "terms", "input_tokens", "output_tokens", "reasoning_tokens",
                 "cost_usd", "error"]
-CRITERIA_KEYS = {"s1": {"b_min", "c_max", "h_max"}, "s2": {"b_min", "b_ratio", "a_min", "c_max", "h_max"},
+CRITERIA_KEYS = {"s1": {"b_min", "wrong_max", "halluc_max", "h_max"},  # 오답·환각 상한을 나눔(사용자 결정 (267))
+                 "s2": {"b_min", "b_ratio", "a_min", "wrong_max", "halluc_max", "h_max"},
                  "time": {"avg_ms", "timeout_rate"}, "cost": {"avg_usd"}}
 
 
@@ -318,9 +319,11 @@ def units(stage: str, method: str, second: list[dict]) -> list[dict]:
 # ── 세기와 관문 ──
 def counts(rows: list[dict]) -> dict:
     """설계 6절 "세는 것"(답 단위). a·b·c는 답이 있는 문장, h는 함정. 오류 줄은 errors로 따로 센다.
+    c는 오답(wrong)과 환각(halluc)의 합으로 기록만 하고, 관문은 둘을 따로 본다(결정 (267)).
     후보 요청의 api_error도 오류다. timeout·not_json은 서비스에서도 "후보 없음"이 되는 결과라 오류로 세지 않는다."""
     c = dict.fromkeys(("a", "b", "c", "h", "shown", "picked", "again_not_found", "trap_n", "trap_shown", "trap_not_found", "trap_other",
-                       "trap_first_found", "b_border", "c_border", "h_border", "trap_good_border", "errors"), 0)
+                       "trap_first_found", "b_border", "c_border", "h_border", "trap_good_border", "wrong", "halluc", "wrong_border",
+                       "halluc_border", "errors"), 0)
     for r in rows:
         first = parse_result_row(r["first"])
         trap = is_trap(first)
@@ -348,6 +351,10 @@ def counts(rows: list[dict]) -> dict:
             else:
                 c["b" if kind == "정답" else "c"] += 1
                 c["b_border" if kind == "정답" else "c_border"] += border
+                if kind != "정답":
+                    name = "halluc" if kind == "환각" else "wrong"
+                    c[name] += 1
+                    c[f"{name}_border"] += border
     return c
 
 
@@ -363,18 +370,20 @@ def sentence_counts(rows: list[dict]) -> dict:
 
 
 def gate(counts: dict, criteria: dict) -> dict:
-    """기준은 고정 파일의 값(criteria)만 쓴다. 경계 판정을 어느 쪽으로든 뒤집었을 때 결론이 바뀌는지도 낸다."""
+    """기준은 고정 파일의 값(criteria)만 쓴다. 경계 판정을 어느 쪽으로든 뒤집었을 때 결론이 바뀌는지도 낸다.
+    정답(경계)은 오답으로, 오답(경계)·환각(경계)은 정답으로 뒤집는다."""
     need = max(criteria["b_min"], math.ceil(round(counts["a"] * criteria.get("b_ratio", 0), 9)))  # b_ratio·a_min은 2단계에만
     enough = counts["a"] >= criteria.get("a_min", 0)
 
-    def ok(b: int, c: int, h: int) -> bool:
-        return enough and b >= need and c <= criteria["c_max"] and h <= criteria["h_max"]
+    def ok(b: int, wrong: int, halluc: int, h: int) -> bool:
+        return (enough and b >= need and wrong <= criteria["wrong_max"] and halluc <= criteria["halluc_max"]
+                and h <= criteria["h_max"])
 
-    b, c, h = counts["b"], counts["c"], counts["h"]
-    passed = ok(b, c, h)
-    good, bad = counts["b_border"], counts["c_border"]
-    to_bad = ok(b - good, c + good, h + counts["trap_good_border"])
-    to_good = ok(b + bad, c - bad, h - counts["h_border"])
+    b, wrong, halluc, h = counts["b"], counts["wrong"], counts["halluc"], counts["h"]
+    passed = ok(b, wrong, halluc, h)
+    good, bad_w, bad_h = counts["b_border"], counts["wrong_border"], counts["halluc_border"]
+    to_bad = ok(b - good, wrong + good, halluc, h + counts["trap_good_border"])
+    to_good = ok(b + bad_w + bad_h, wrong - bad_w, halluc - bad_h, h - counts["h_border"])
     return {"b_need": need, "result": "표본 부족" if not enough else "통과" if passed else "못 넘음", "pass": passed,
             "flip": {"정답(경계)을 틀림으로": to_bad, "틀림(경계)을 정답으로": to_good, "결론이 바뀜": passed != to_bad or passed != to_good}}
 
@@ -646,11 +655,13 @@ def cmd_gate(args) -> None:
     second = judged_second(args.stage, args.verdicts)
     rows = units(args.stage, f"reask-{frozen['method']['effort']}", second)
     c = counts(rows)
-    result = gate(c, frozen["criteria"][args.stage])
+    criteria = frozen["criteria"][args.stage]
+    result = gate(c, criteria)
     say(stage=args.stage, counts=c, sentences=sentence_counts(rows), gate=result)
-    if any(r["method"] == WIDE for r in second):  # 기록만, 판단에 쓰지 않는다
+    if any(r["method"] == WIDE for r in second):  # 같은 기준으로 세어 기록만 한다. 통과 파일은 되묻기 결과로만 쓴다(결정 (265))
         wide = units(args.stage, WIDE, second)
-        say(stage=args.stage, wide_counts=counts(wide), wide_sentences=sentence_counts(wide))
+        wide_c = counts(wide)
+        say(stage=args.stage, wide_counts=wide_c, wide_sentences=sentence_counts(wide), wide_gate=gate(wide_c, criteria))
     if c["errors"]:
         return say(note="오류 줄이 있어 통과 파일을 쓰지 않음(사용자가 정한다)")
     if args.stage == "s1" and result["pass"]:

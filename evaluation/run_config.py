@@ -22,7 +22,7 @@ PRODUCTION = {
     "refine_reasoning_effort": "none",
     "refine_max_output_tokens": 300,
     "reask_model": "",  # 되묻기(v4.1): 반영 전까지 꺼짐
-    "reask_reasoning_effort": "none",
+    "reask_reasoning_effort": "low",
     "reask_max_output_tokens": 1000,
     "search_bundle": None,  # 미리보기 전용 실험 조각(v2.2): 운영·로컬은 언제나 None
 }

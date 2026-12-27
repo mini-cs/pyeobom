@@ -18,7 +18,7 @@ app/input_guard/  입력 검사·개인정보 가리기
 app/catalog/      지원 모델 목록 (/api/models)
 app/retrieval/    임베딩·검색
 app/answer/       프롬프트·AI 호출·답변 검증
-app/ask/          질문 처리 흐름 (/api/ask)
+app/ask/          질문 처리 흐름 (/api/ask), 되묻기 후보 (/api/ask/terms)
 app/notify/       알림 주소 (/api/notify, 웹훅 → 메일)
 app/wake/         Supabase 깨우기 (/api/wake, Vercel Cron 하루 3번)
 supabase/         요청 표 구조 (schema.sql, 설명은 db.md)

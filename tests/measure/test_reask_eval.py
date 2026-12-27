@@ -18,8 +18,8 @@ MODEL_ID = "washer-lg-fx25"
 SETTINGS = Settings("", "", "", "gpt-6-luna", 1536)
 CASE = {"id": "p1", "card": "1", "model_id": MODEL_ID, "question": "가짜 질문이에요", "expected_ref": "manual:1", "type": "paraphrase"}
 TRAP = CASE | {"id": "t1", "question": "가짜 함정이에요", "expected_ref": "", "type": "trap"}
-CRITERIA = {"effort": "none", "s1": {"b_min": 4, "c_max": 0, "h_max": 0},
-            "s2": {"b_min": 4, "b_ratio": 0.3, "a_min": 8, "c_max": 0, "h_max": 0},
+CRITERIA = {"effort": "none", "s1": {"b_min": 4, "wrong_max": 2, "halluc_max": 0, "h_max": 0},
+            "s2": {"b_min": 4, "b_ratio": 0.3, "a_min": 8, "wrong_max": 2, "halluc_max": 0, "h_max": 0},
             "time": {"avg_ms": 4000, "timeout_rate": 0.1}, "cost": {"avg_usd": 0.002}}
 
 
@@ -279,16 +279,27 @@ def test_counts_definition():
     assert (c["b_border"], c["c_border"], c["h_border"]) == (1, 1, 1)
 
 
+def test_counts_split_wrong_and_hallucination():   # 사용자 결정 (267): 오답과 환각의 상한이 다르다. 합계 c는 기록용
+    c = _re().counts([_unit("오답"), _unit("오답(경계)"), _unit("환각"), _unit("환각(경계)"), _unit("환각(경계)"), _unit("정답(경계)"),
+                      _unit("오답", case=TRAP), _unit("환각", case=TRAP)])
+    assert (c["wrong"], c["halluc"], c["c"], c["b"]) == (2, 3, 5, 1)
+    assert (c["wrong_border"], c["halluc_border"], c["c_border"], c["b_border"]) == (1, 2, 3, 1)
+    assert (c["h"], c["trap_other"]) == (1, 1)   # 함정은 따로
+
+
 def _counts(**kw):
-    return dict.fromkeys(("a", "b", "c", "h", "b_border", "c_border", "h_border", "trap_good_border", "errors"), 0) | {"a": 14} | kw
+    return dict.fromkeys(("a", "b", "wrong", "halluc", "h", "b_border", "wrong_border", "halluc_border", "h_border", "trap_good_border",
+                          "errors"), 0) | {"a": 14} | kw
 
 
 def test_gate_lines():
     m = _re()
     s1, s2 = CRITERIA["s1"], CRITERIA["s2"]
-    assert m.gate(_counts(b=4), s1)["pass"] is True
-    for bad in ({"b": 3}, {"b": 4, "c": 1}, {"b": 4, "h": 1}):
+    for good in ({"b": 4}, {"b": 4, "wrong": 2}):
+        assert m.gate(_counts(**good), s1)["pass"] is True
+    for bad in ({"b": 3}, {"b": 4, "wrong": 3}, {"b": 4, "halluc": 1}, {"b": 4, "h": 1}):
         assert m.gate(_counts(**bad), s1)["pass"] is False
+        assert m.gate(_counts(a=8, **bad), s2)["pass"] is False
     assert m.gate(_counts(b=5), s2) | {"flip": 0} == {"b_need": 5, "result": "통과", "pass": True, "flip": 0}   # 14의 30% 올림
     assert m.gate(_counts(b=4), s2)["pass"] is False
     assert m.gate(_counts(a=10, b=4), s2)["b_need"] == 4   # max(4, 3)
@@ -300,10 +311,15 @@ def test_gate_flips_borderline():
     m = _re()
     s1 = CRITERIA["s1"]
     assert m.gate(_counts(b=4), s1)["flip"] == {"정답(경계)을 틀림으로": True, "틀림(경계)을 정답으로": True, "결론이 바뀜": False}
-    good = m.gate(_counts(b=5, b_border=1), s1)
+    good = m.gate(_counts(b=4, b_border=1), s1)
     assert good["pass"] is True and good["flip"]["정답(경계)을 틀림으로"] is False and good["flip"]["결론이 바뀜"] is True
-    bad = m.gate(_counts(b=3, c=1, c_border=1), s1)
-    assert bad["pass"] is False and bad["flip"]["틀림(경계)을 정답으로"] is True and bad["flip"]["결론이 바뀜"] is True
+    for kind in ("wrong", "halluc"):
+        bad = m.gate(_counts(b=3, **{kind: 1, f"{kind}_border": 1}), s1)
+        assert bad["pass"] is False and bad["flip"]["틀림(경계)을 정답으로"] is True and bad["flip"]["결론이 바뀜"] is True
+    over = m.gate(_counts(b=5, b_border=1, wrong=2), s1)   # 뒤집은 정답은 오답으로 센다
+    assert over["pass"] is True and over["flip"]["정답(경계)을 틀림으로"] is False
+    room = m.gate(_counts(b=5, b_border=1, wrong=1), s1)
+    assert room["flip"]["정답(경계)을 틀림으로"] is True and room["flip"]["결론이 바뀜"] is False
     trap = m.gate(_counts(b=4, h=1, h_border=1), s1)
     assert trap["pass"] is False and trap["flip"]["틀림(경계)을 정답으로"] is True
     trap_good = m.gate(_counts(b=4, trap_good_border=1), s1)
@@ -367,6 +383,25 @@ def test_gate_s1_pass_opens_s2(out, monkeypatch, capsys):
     m.require_stage("s2")
     printed = capsys.readouterr().out
     assert "가짜 답" not in printed and "가짜제습" not in printed and "가짜 질문" not in printed   # 화면에는 숫자·경로·해시만
+
+
+def test_gate_prints_wide_result_but_only_reask_opens_s2(out, monkeypatch, capsys):
+    m = _re()
+    cases, runs = [CASE | {"id": f"p{i}"} for i in range(4)], ("r1", "r2")
+    _stub_cases(monkeypatch, cases)
+    _freeze(out)
+    pairs = [(c, r) for c in cases for r in runs]
+    _write_flow(out, [_first(c, r) for c, r in pairs], [_terms(c, r) for c, r in pairs],
+                [_second(c, r, answer=f"답 {c['id']} {r}", found=c["id"] == "p0") for c, r in pairs]   # 되묻기는 맞는 답 2개뿐
+                + [_second(c, r, method="wide", answer=f"넓힌 답 {c['id']} {r}", picked_term="", picked_used="") for c, r in pairs], wide=True)
+    m.main(["judge-sheet", "s1"])
+    verdicts = _judge(out, "s1", "정답")
+    capsys.readouterr()
+    m.main(["gate", "s1", "--verdicts", str(verdicts)])
+    reask, wide = map(json.loads, capsys.readouterr().out.splitlines()[:2])
+    assert (reask["counts"]["b"], reask["gate"]["pass"]) == (2, False)
+    assert (wide["wide_counts"]["b"], wide["wide_gate"]["pass"]) == (8, True)
+    assert not (out / "stage1-pass.json").exists()
 
 
 def test_gate_s1_fail_or_error_does_not_open_s2(out, monkeypatch):
@@ -731,6 +766,17 @@ def test_freeze_writes_method_and_criteria_once(out):
     assert json.loads((out / "frozen.json").read_text(encoding="utf-8"))["criteria"] == CRITERIA
     with pytest.raises(SystemExit):
         m.main(argv)
+
+
+@pytest.mark.parametrize("stage", ["s1", "s2"])
+def test_criteria_with_old_c_max_stops(stage):   # 오답과 환각을 합쳐 세던 옛 칸
+    m = _re()
+    assert m.check_criteria(CRITERIA) == CRITERIA
+    new = CRITERIA[stage]
+    old = {k: v for k, v in new.items() if k not in ("wrong_max", "halluc_max")} | {"c_max": 0}
+    for limits in (old, new | {"c_max": 0}):
+        with pytest.raises(SystemExit):
+            m.check_criteria(CRITERIA | {stage: limits})
 
 
 @pytest.mark.parametrize("broken", ["time", "missing-key", "effort"])
