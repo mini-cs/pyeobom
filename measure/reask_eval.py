@@ -172,7 +172,7 @@ def answer(case: dict, run: str, method: str, deps: Deps, settings: Settings, pi
     except AppError as e:
         resp, err = {}, e.code
     return result_row(case, method, resp, err, deps.timings) | {
-        "run": run, "model_id": case["model_id"], "picked_term": picked or "", "picked_used": "picked_term" in resp if picked else ""}
+        "run": run, "model_id": case["model_id"], "picked_term": picked or "", "picked_used": "picked_term" in resp if picked and not err else ""}
 
 
 def needs_reask(row: dict) -> bool:
@@ -291,8 +291,13 @@ def judged_second(stage: str, verdicts: Path | None) -> list[dict]:
         return rows
     if verdicts is None:
         raise SystemExit("찾은 답이 있어 --verdicts가 필요하다")
-    key = json.loads((OUT / f"reask-{stage}-blind-key.json").read_text(encoding="utf-8"))
-    return [r for r in rows if not r["found"]] + attach_verdicts(found, key, read_verdicts(verdicts))
+    key, given = json.loads((OUT / f"reask-{stage}-blind-key.json").read_text(encoding="utf-8")), read_verdicts(verdicts)
+    # attach_verdicts의 멈춤 문구에는 방법 이름과 회차가 있어, 판정하는 사람이 보기 전에 여기서 답 번호만 내고 멈춘다
+    if missing := sorted({k["no"] for k in key} - given.keys()):
+        raise SystemExit(f"판정이 빠진 답이 있어 멈춤: {missing}")
+    if {(r["id"], r["method"], r["run"]) for r in found} - {(k["id"], k["method"], k["run"]) for k in key}:
+        raise SystemExit("판정지에 없는 답이 있어 멈춤(판정지를 만든 뒤 결과나 대응표가 바뀜)")
+    return [r for r in rows if not r["found"]] + attach_verdicts(found, key, given)
 
 
 def units(stage: str, method: str, second: list[dict]) -> list[dict]:
@@ -344,6 +349,17 @@ def counts(rows: list[dict]) -> dict:
                 c["b" if kind == "정답" else "c"] += 1
                 c["b_border" if kind == "정답" else "c_border"] += border
     return c
+
+
+def sentence_counts(rows: list[dict]) -> dict:
+    """설계 6절 "문장 단위로 센 값": counts의 a·b·c·h를 문장으로. 두 회차 가운데 한 번이라도 해당하면 1. 판단에는 쓰지 않는다."""
+    ids: dict[str, set] = {k: set() for k in "abch"}
+    for r in rows:
+        one = counts([r])
+        for k in ids:
+            if one[k]:
+                ids[k].add(r["first"]["id"])
+    return {k: len(v) for k, v in ids.items()}
 
 
 def gate(counts: dict, criteria: dict) -> dict:
@@ -429,6 +445,10 @@ def say(**values) -> None:
 
 def _cost(rows: list[dict]) -> float:
     return round(sum(float(r["cost_usd"] or 0) for r in rows), 7)
+
+
+def _avg(values: list[float], digits: int) -> float | None:
+    return round(sum(values) / len(values), digits) if values else None
 
 
 def _open_run(path: Path, label: str, experiment: dict) -> Settings:
@@ -545,19 +565,30 @@ def cmd_table(args) -> None:
         answers = [r for r in second if r["method"] == method and (r["picked_term"] or effort is None)]
         if not mine and not answers:
             continue
-        c, t = counts(units(args.stage, method, second)), times.get(effort, {})
-        cost = [float(x["cost_usd"]) for x in (answers if effort is None else mine) if x["cost_usd"]]
+        rows = units(args.stage, method, second)
+        c, s, t = counts(rows), sentence_counts(rows), times.get(effort, {})
+        ask_ms = [float(x["reask_ms"]) for x in mine if x["reason"] != "api_error"]  # 배포 값처럼 실패한 요청은 시간에서 뺀다
+        again_ms = [float(r["latency_ms"]) for r in answers if r["latency_ms"] and not r["error"]]
+        ask_usd, again_usd = ([usd for x in xs if (usd := float(x["cost_usd"] or 0))] for xs in (mine, answers))
         columns[method] = {
             "못 찾은 답(답이 있는 문장)": c["a"], "후보가 뜬 수": c["shown"], "사용자가 고른 수": c["picked"],
             "맞는 답": c["b"], "틀린 내용": c["c"], "또 못 찾음": c["again_not_found"],
             "못 찾은 답(함정)": c["trap_n"], "함정에서 후보가 뜬 수": c["trap_shown"], "함정에서 지어낸 답": c["h"],
             "함정에서 환각이 아닌 다른 답": c["trap_other"], "오류": c["errors"],
-            "서버 시간 평균 ms": t.get("avg_ms"), "가장 긴 값 ms": t.get("max_ms"), "8초 제한에 걸린 수(배포)": t.get("timeouts"),
+            "못 찾은 문장(답이 있는 문장)": s["a"], "맞는 답이 나온 문장": s["b"], "틀린 내용이 나온 문장": s["c"],
+            "함정에서 지어낸 답이 나온 문장": s["h"],
+            "후보 요청 시간 평균 ms(배포)": t.get("avg_ms"), "후보 요청 시간 가장 긴 값 ms(배포)": t.get("max_ms"),
+            "8초 제한에 걸린 수(배포)": t.get("timeouts"),
+            "후보 요청 시간 평균 ms(로컬)": _avg(ask_ms, 1), "후보 요청 시간 가장 긴 값 ms(로컬)": max(ask_ms, default=None),
             "8초 제한에 걸린 수(로컬)": sum(x["reason"] == "timeout" for x in mine),
-            "한 번 비용(달러)": round(sum(cost) / len(cost), 7) if cost else None,
+            "다시 답 시간 평균 ms(로컬)": _avg(again_ms, 1), "다시 답 시간 가장 긴 값 ms(로컬)": max(again_ms, default=None),
+            "후보 요청 한 번 비용 달러(로컬)": _avg(ask_usd, 7), "다시 답 한 번 비용 달러(로컬)": _avg(again_usd, 7),
             "형식 실패": sum(x["reason"] == "not_json" for x in mine), "후보 요청 오류": sum(x["reason"] == "api_error" for x in mine),
             "걸러진 낱말": sum(x["dropped"] for x in mine), "조각에 없는 낱말": sum(x["not_in_chunks"] for x in mine),
             "고른 낱말이 쓰이지 않은 답": sum(r["picked_used"] == "False" for r in answers)}
+        if effort is None:  # 넓혀 답하기에는 후보가 없다
+            columns[method] |= dict.fromkeys(("후보가 뜬 수", "사용자가 고른 수", "함정에서 후보가 뜬 수", "8초 제한에 걸린 수(로컬)", "형식 실패",
+                                              "후보 요청 오류", "걸러진 낱말", "조각에 없는 낱말", "고른 낱말이 쓰이지 않은 답"))
     print("| 항목 | " + " | ".join(columns) + " |\n|---|" + "---|" * len(columns))
     for name in next(iter(columns.values()), {}):
         print(f"| {name} | " + " | ".join("-" if v[name] is None else str(v[name]) for v in columns.values()) + " |")
@@ -613,11 +644,13 @@ def cmd_gate(args) -> None:
     if args.stage == "s1":
         require_new(passed_file)
     second = judged_second(args.stage, args.verdicts)
-    c = counts(units(args.stage, f"reask-{frozen['method']['effort']}", second))
+    rows = units(args.stage, f"reask-{frozen['method']['effort']}", second)
+    c = counts(rows)
     result = gate(c, frozen["criteria"][args.stage])
-    say(stage=args.stage, counts=c, gate=result)
+    say(stage=args.stage, counts=c, sentences=sentence_counts(rows), gate=result)
     if any(r["method"] == WIDE for r in second):  # 기록만, 판단에 쓰지 않는다
-        say(stage=args.stage, wide_counts=counts(units(args.stage, WIDE, second)))
+        wide = units(args.stage, WIDE, second)
+        say(stage=args.stage, wide_counts=counts(wide), wide_sentences=sentence_counts(wide))
     if c["errors"]:
         return say(note="오류 줄이 있어 통과 파일을 쓰지 않음(사용자가 정한다)")
     if args.stage == "s1" and result["pass"]:
