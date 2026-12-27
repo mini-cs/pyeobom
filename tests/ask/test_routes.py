@@ -248,3 +248,19 @@ def test_get_deps_bundle_with_refine_raises(monkeypatch):  # 사용자 결정 (2
     routes.get_settings.cache_clear()
     assert routes.get_deps().refine("문이 안 열려요", "washer-lg-fx25").reason == "same"  # 스위치 없으면 지금처럼 다듬기 켜짐
     routes.get_settings.cache_clear()
+
+
+# 되묻기(v4.1 Task 2): 고른 낱말
+def test_picked_term_too_long_is_invalid_request(client_with_fake):
+    r = client_with_fake.post("/api/ask", json=OK_BODY | {"picked_term": "가" * 41})
+    assert r.status_code == 400 and r.json() == INVALID_REQUEST
+    assert client_with_fake.post("/api/ask", json=OK_BODY | {"picked_term": "가" * 40}).status_code == 200
+
+
+def test_picked_term_is_passed_to_service(client_with_fake, monkeypatch):
+    import app.ask.routes as routes
+    seen = []
+    monkeypatch.setattr(routes, "answer_question", lambda *a, **kw: seen.append(kw["picked_term"]) or {})
+    client_with_fake.post("/api/ask", json=OK_BODY | {"picked_term": "절전 냉방"})
+    client_with_fake.post("/api/ask", json=OK_BODY)
+    assert seen == ["절전 냉방", None]
