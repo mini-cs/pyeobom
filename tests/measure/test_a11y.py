@@ -26,6 +26,7 @@ def test_states_are_plan_condition_4_list():
     # 2026-11-25 개인정보 처리방침 페이지 1개를 맨 뒤에 덧붙인다
     # 2026-11-25 2차 Task 6: 새 화면 5개(로컬 전용, 가짜 Supabase)를 맨 뒤에 덧붙인다. 같은 날 덧붙임: 로그인한 서랍 1개, 계정 바꾸기 확인 창 1개
     # 2026-11-27 2차 Task 11 ① 내 요청: 첫 화면 요약 줄 1개, #requests 목록 1개(로컬 전용)를 맨 뒤에 덧붙인다
+    # 2026-12-27 되묻기(v4.1 Task 3): 못 찾은 답 아래에 새 상자가 생겨 찾는 동안·묻기·고른 뒤·아니에요 뒤 4개를 맨 뒤에 덧붙인다
     assert list(STATES) == [
         "landing-empty", "landing-recent", "category", "model-washer", "model-aircon",
         "chat-empty", "chat-loading", "chat-answer", "chat-followup", "chat-not-found", "chat-other-brand",
@@ -35,7 +36,51 @@ def test_states_are_plan_condition_4_list():
         "drawer-account", "switch-confirm",
         "privacy",
         "landing-my-requests", "requests-list",
+        "chat-reask-loading", "chat-reask", "chat-reask-picked", "chat-reask-dismissed",
     ]
+
+
+class _Route:
+    def __init__(self):
+        self.sent = None
+
+    def fulfill(self, **kwargs):
+        self.sent = kwargs
+
+
+class _Context:
+    def __init__(self):
+        self.routes = {}
+
+    def route(self, pattern, handler):
+        self.routes[pattern] = handler
+
+
+REASK = {"chat-reask-loading", "chat-reask", "chat-reask-picked", "chat-reask-dismissed"}
+
+
+def test_ask_terms_intercepted_in_every_state():  # 후보 요청이 실제 AI로 가지 않게. 주소를 준 실행도 같은 함수를 쓴다
+    from measure.a11y import route_reask
+    for state in STATES:
+        context, held, route = _Context(), [], _Route()
+        route_reask(context, state, held)
+        context.routes["**/api/ask/terms"](route)
+        if state == "chat-reask-loading":
+            assert held == [route] and route.sent is None
+        else:
+            assert bool(route.sent["json"]["terms"]) == (state in REASK), state
+
+
+def test_public_config_faked_with_reask_only_in_new_states():
+    from measure.a11y import LOCAL_ONLY, route_reask
+    for state in STATES:
+        context, route = _Context(), _Route()
+        route_reask(context, state, [])
+        assert ("**/api/public-config" in context.routes) == (state in REASK), state
+        if state in REASK:
+            context.routes["**/api/public-config"](route)
+            assert route.sent["json"]["reask"] is True
+    assert not REASK & LOCAL_ONLY  # Supabase를 쓰지 않아 주소를 준 실행에서도 잰다
 
 
 def test_summarize_adds_incomplete_count_and_rules():
@@ -49,7 +94,7 @@ def test_summarize_adds_incomplete_count_and_rules():
 
 def test_fake_replies_have_screen_answer_shape():
     # 화면(app.js isAnswer)이 답으로 받는 모양: answer·question_masked가 글자이고 error_code가 없다
-    for kind in ("found", "not_found", "other_brand"):
+    for kind in ("found", "not_found", "other_brand", "picked"):
         status, body = fake_reply(kind, "측정용 질문입니다")
         assert status == 200 and "error_code" not in body, kind
         assert isinstance(body["answer"], str) and body["question_masked"] == "측정용 질문입니다", kind

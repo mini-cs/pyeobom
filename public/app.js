@@ -5,6 +5,7 @@ import { EXAMPLES } from "./js/examples.js";
 import { wheelToScroll } from "./js/wheel.js";
 import { docLinks, evidenceLabel, groupCitations, offerText, warnings } from "./js/evidence.js";
 import { parentHash } from "./js/nav.js";
+import { mergePicked, replaceTurn, ro, searchedQuestion, withRo } from "./js/reask.js";
 import {
   findExistingModel, hasSavedLogin, LOGIN_REQUIRED, requestErrorMessage, requestRow, requestView, sortRequests, summarizeRequests,
   UNAVAILABLE, validateRequest,
@@ -274,6 +275,7 @@ function entriesFrom(turns) {
     .map((t) => ({
       ...t,
       rewritten_question: typeof t.rewritten_question === "string" ? t.rewritten_question : null,
+      picked_term: typeof t.picked_term === "string" ? t.picked_term : undefined,
       citations: Array.isArray(t.citations) ? t.citations.filter((c) => c !== null && typeof c === "object") : [],
     }))
     .map((t) => ({ question: t.question_masked, turn: t }));
@@ -397,11 +399,132 @@ function notice(name, label, text) {
 
 const STATES = { answer: "answer", not_found: "not-found", other_brand: "other-brand" };
 
-function answerBody(entry) {
+// ── 되묻기(v4.1, 설계 5-1): 못 찾은 답 아래 회색 상자. 상태는 entry.reask(메모리에만)라 다시 연 대화에는 없다 ──
+// step: loading · terms · picking · dismissed · failed(terms와 같고 message가 더 있음)
+const REASK = {
+  loading: "설명서에서 비슷한 낱말을 찾는 중…",
+  ask: "혹시 이 낱말이 맞나요?",
+  no: "아니에요",
+  dismissed: "다른 말로 다시 물어보시면 한 번 더 찾아볼게요",
+};
+
+let reaskOn = null;  // 공개 설정은 처음 못 찾았을 때 한 번만 받는다. 받지 못하면 꺼진 것으로 본다
+function reaskEnabled() {
+  reaskOn ??= fetch("/api/public-config")
+    .then(async (res) => res.ok && (await res.json()).reask === true)
+    .catch(() => false);
+  return reaskOn;
+}
+
+const isLatest = (state, entry) => state === chat && chat.entries.at(-1) === entry;
+
+function reaskBox(entry) {
+  const { step, terms, message } = entry.reask;
+  const box = el("div", "reask");
+  if (step === "loading") {
+    box.classList.add("is-loading");
+    const wait = el("div", "loading");
+    wait.append(el("span", null, REASK.loading), el("div", "progress"));
+    box.append(wait);
+  } else if (step === "dismissed") {
+    box.append(el("p", null, REASK.dismissed));
+  } else {
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", REASK.ask);
+    const state = chat;
+    const row = el("div", "reask-actions");
+    row.append(...terms.map((term) => {
+      const b = el("button", "reask-pick", `${withRo(term)} 찾기`);
+      b.type = "button";
+      b.addEventListener("click", () => pickTerm(state, entry, term));
+      return b;
+    }));
+    const no = el("button", "text-button", REASK.no);
+    no.type = "button";
+    no.addEventListener("click", () => {
+      entry.reask = { step: "dismissed" };
+      drawReask(entry);
+      ui.status.textContent = REASK.dismissed;
+      ui.question.focus({ preventScroll: true });  // 누른 버튼이 사라져도 키보드 포커스가 남게
+    });
+    row.append(no);
+    box.append(el("p", "reask-title", REASK.ask), row);
+    if (message) {
+      const error = el("p", "form-error", message);
+      error.setAttribute("role", "alert");
+      box.append(error);
+    }
+  }
+  return box;
+}
+
+// 상자만 바꾼다. renderChat으로 다시 그리면 펼쳐 둔 이전 답이 접히고 스크롤이 움직인다
+function drawReask(entry) {
+  const body = ui.thread.lastElementChild.querySelector(".answer-body");
+  body.querySelector(".reask")?.remove();
+  if (entry.reask) body.append(reaskBox(entry));
+}
+
+async function suggestTerms(state, entry) {
+  if (!(await reaskEnabled()) || !isLatest(state, entry)) return;
+  entry.reask = { step: "loading" };
+  drawReask(entry);
+  let terms = [];
+  try {
+    const res = await postJson("/api/ask/terms", { model_id: state.model.id, question: searchedQuestion(entry.turn) });
+    const data = await res.json();
+    if (res.ok && Array.isArray(data.terms)) terms = data.terms;
+  } catch { /* 후보는 덤이라 오류를 알리지 않고 지금 모습으로 둔다 */ }
+  entry.reask = terms.length ? { step: "terms", terms } : null;
+  if (!isLatest(state, entry)) return;  // 그사이 새 질문을 보냈거나 다른 대화로 옮겼으면 버린다
+  drawReask(entry);
+  if (terms.length) ui.status.textContent = REASK.ask;
+}
+
+async function pickTerm(state, entry, term) {
+  if (busy || !isLatest(state, entry)) return;
+  const { terms } = entry.reask;
+  entry.reask = { step: "picking" };
+  setBusy(true);
+  ui.status.textContent = "설명서를 펴 보는 중…";
+  renderChat();
+  let res = null;
+  let data = null;
+  try {
+    // 앞 대화는 보내지 않는다. 이미 바뀐 질문을 그대로 보내므로 다시 바꾸지 않게
+    res = await postJson("/api/ask", { model_id: state.model.id, question: searchedQuestion(entry.turn), picked_term: term });
+    data = await res.json().catch(() => null);
+  } catch { /* 네트워크 오류는 아래에서 상자 안 안내로 */ }
+  const answered = res?.ok && isAnswer(data);
+  if (answered) {
+    const before = entry.turn;
+    entry.turn = mergePicked(before, data);
+    entry.officialUrl = data.official_url;
+    entry.reask = null;
+    saveTurns(state, (turns) => replaceTurn(turns, before, entry.turn));
+    if (state !== chat && chat.conv?.id === state.conv.id) {  // 같은 대화를 다시 연 화면이면 그 턴도 바꾼다
+      const turns = replaceTurn(chat.entries.map((e) => e.turn), before, entry.turn);
+      chat.conv = state.conv;
+      chat.entries.forEach((e, i) => { if (turns[i] === entry.turn) Object.assign(e, { turn: entry.turn, officialUrl: entry.officialUrl, reask: null }); });
+      renderChat();
+    }
+  } else {
+    entry.reask = { step: "failed", terms, message: data?.message || NETWORK_ERROR };
+  }
+  if (state !== chat) return;
+  ui.status.textContent = answered ? "답이 도착했어요" : "";  // 오류는 role="alert"로 알린다
+  setBusy(false);
+  renderChat();
+}
+
+function answerBody(entry, latest) {
   const t = entry.turn;
   const body = el("div", "answer-body");
   if (shouldShowRewritten(t.question_masked, t.rewritten_question)) {
     body.append(el("p", "rewritten", `'${t.rewritten_question}'로 찾았어요`));
+  }
+  if (t.picked_term) {
+    body.append(el("p", "rewritten", `'${t.picked_term}'${ro(t.picked_term)}${t.kind === "answer" ? " 찾았어요" : "도 찾지 못했어요"}`));
   }
   if (t.kind === "other_brand") {  // 서버 답 그대로 + 앱 안에서 모델을 다시 고르게(2026-11-10 사용자 결정)
     const again = el("button", "pill", "모델 다시 고르기");
@@ -413,13 +536,14 @@ function answerBody(entry) {
     if (t.kind === "answer") renderCitations(body, t.citations);
     else body.append(link("공식 고객센터에서 찾아보기", entry.officialUrl ?? chat.model.official_url));  // 저장한 턴에는 official_url이 없다
   }
+  if (latest && entry.reask) body.append(reaskBox(entry));  // 상자는 마지막 턴에만
   return body;
 }
 
 function renderEntry(entry, index, latest) {
   const turn = el("article", "turn");
   turn.append(el("p", "bubble", entry.turn ? entry.turn.question_masked : entry.question));
-  if (entry.pending) {
+  if (entry.pending || entry.reask?.step === "picking") {
     turn.dataset.state = "loading";
     const box = el("div", "loading");
     box.append(el("span", null, "설명서를 펴 보는 중…"), el("div", "progress"));
@@ -443,7 +567,7 @@ function renderEntry(entry, index, latest) {
     turn.append(card);
   } else {
     turn.dataset.state = STATES[entry.turn.kind] ?? "answer";
-    const body = answerBody(entry);
+    const body = answerBody(entry, latest);
     if (!latest) {  // 이전 답은 본문과 근거를 함께 한 줄로 접는다(계획 기본값 11)
       const n = groupCitations(entry.turn.citations).length;  // 이전 답 줄 숫자 = 펼친 근거 카드 수(설명서 쪽·가이드 문서 묶음, D 의견 4, 2026-11-27)
       body.id = `turn-body-${index}`;
@@ -498,18 +622,25 @@ function saveTurn(state, turn) {
     state.conv = { id: newId(), model_id: state.model.id, title: makeTitle(turn.question_masked), created_at: now, updated_at: now, turns: [] };
     if (current && location.hash === chatHash(state.model.id)) history.replaceState(null, "", chatHash(state.model.id, state.conv.id));
   }
+  saveTurns(state, (turns) => [...turns, turn]);
+}
+
+// change: 저장된 턴 배열 → 새 배열(이어 붙이기, 또는 되묻기에서 한 턴 바꾸기)
+function saveTurns(state, change) {
   // 저장 직전에 같은 대화를 다시 읽어 그 턴들 뒤에 이어 붙인다. 그사이 같은 대화를 다시 연 화면이
   // 저장한 턴(또는 늦게 온 답)을 메모리의 옛 사본으로 덮어쓰지 않게. 개수 한도는 saveConversation(store.js)이 지킨다.
   // 이 대화의 앞 저장이 실패했으면 저장소 사본이 메모리보다 오래됐으므로 메모리 쪽을 쓴다
   const stored = loadConversations(storage()).find((c) => c.id === state.conv.id);
   const base = state.unsaved || !stored ? state.conv : stored;
-  state.conv = { ...base, turns: [...base.turns, turn], updated_at: now };
+  state.conv = { ...base, turns: change(base.turns), updated_at: new Date().toISOString() };
   // 한 번이라도 저장된 대화가 저장소에 없으면 그사이 지운 것이다(서랍·다른 탭). 늦은 답으로 되살리지 않는다
   state.unsaved = (state.saved && !stored) || !saveConversation(storage(), state.conv);
   if (!state.unsaved) state.saved = true;
   // 안내는 요소 하나라 여러 번 실패해도 대화당 하나만 보인다. 새 대화(resetChat)에서 끈다
-  if (state.unsaved && current) ui.saveNote.hidden = false;
+  if (state.unsaved && state === chat) ui.saveNote.hidden = false;
 }
+
+const postJson = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 const isAnswer = (d) => d && !d.error_code && typeof d.answer === "string" && typeof d.question_masked === "string";
 
@@ -537,7 +668,7 @@ async function ask(text, retryOf) {
   let data = null;
   try {
     const body = { model_id: model.id, question, ...(prev.length ? { history: prev } : {}) };  // 앞 대화가 없으면 보내지 않음
-    res = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await postJson("/api/ask", body);
     data = await res.json().catch(() => null);
   } catch { /* 네트워크 오류는 아래에서 오류 카드로 */ }
   entry.pending = false;
@@ -572,6 +703,7 @@ async function ask(text, retryOf) {
   }
   setBusy(false);
   renderChat();
+  if (entry.turn?.kind === "not_found") suggestTerms(state, entry);
 }
 
 ui.question.addEventListener("input", updateCounter);

@@ -68,3 +68,7 @@ def test_production_has_refine_off():  # 첫 질문 다듬기(v1.96): 반영 전
     assert (PRODUCTION["refine_model"], PRODUCTION["refine_reasoning_effort"], PRODUCTION["refine_max_output_tokens"]) == ("", "none", 300)
     assert run_settings(PROD)["refine_timeout_s"] == 3.0
     assert differences(replace(PROD, refine_model="gpt-6-luna")) == ["refine_model=gpt-6-luna (운영 )"]
+def test_reask_settings_are_recorded_and_reported():  # 되묻기(v4.1): 켜고 잰 결과가 운영과 다르다고 남게
+    assert (PRODUCTION["reask_model"], PRODUCTION["reask_reasoning_effort"], PRODUCTION["reask_max_output_tokens"]) == ("", "none", 1000)
+    assert run_settings(PROD)["reask_timeout_s"] == 8.0
+    assert differences(replace(PROD, reask_model="gpt-6-luna")) == ["reask_model=gpt-6-luna (운영 )"]

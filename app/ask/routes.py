@@ -10,9 +10,10 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.answer.llm import complete_json
+from app.answer.reask import find_terms
 from app.answer.refine import refine_question
 from app.answer.rewrite import rewrite_question
-from app.ask.service import Deps, answer_question
+from app.ask.service import Deps, answer_question, suggest_terms
 from app.catalog.registry import load_models
 from app.core.config import BUNDLE_EMBED, MAX_HISTORY_ANSWER_LEN, get_settings
 from app.core.db import get_conn
@@ -35,6 +36,12 @@ class AskBody(BaseModel):
     model_id: str | None = None
     question: str | None = None
     history: list[HistoryTurn] = Field(default_factory=list, max_length=3)  # 넘치면 INVALID_REQUEST(400)
+    picked_term: str | None = Field(default=None, max_length=40)  # 되묻기에서 고른 낱말. 서버가 다시 확인한 뒤에만 쓴다
+
+
+class TermsBody(BaseModel):  # 되묻기 후보 요청. question은 실제로 검색에 쓴 질문
+    model_id: str | None = None
+    question: str | None = None
 
 
 def diagnostic_pages(model: dict) -> list[int]:
@@ -74,6 +81,10 @@ def get_deps() -> Deps:
 
     settings = get_settings()
     extra = {}
+    if settings.reask_model:  # 비면 되묻지 않는다(Deps 기본값 = 꺼짐)
+        if settings.refine_model:  # 함께 켜면 어느 쪽 효과인지 나눌 수 없고, 후보 요청의 검색이 첫 답의 검색과 달라진다
+            raise ValueError("되묻기(REASK_MODEL)는 첫 질문 다듬기(REFINE_MODEL)와 같이 쓰지 않는다")
+        extra["reask"] = lambda q, chunks: find_terms(q, chunks, settings.reask_model, settings)
     if settings.refine_model and settings.search_mode == "vector":  # 비면 다듬지 않는다(Deps 기본값 = 꺼짐)
         extra["refine"] = lambda q, m: refine_question(q, models[m]["name"], settings.refine_model, settings)
 
@@ -99,20 +110,34 @@ def _error(e: AppError) -> JSONResponse:
     return JSONResponse(status_code=e.status, content={"error_code": e.code, "message": e.message})
 
 
+def _crash(name: str, e: Exception) -> JSONResponse:
+    log.error("%s 실패: %s", name, type(e).__name__)  # 메시지에 접속 주소·키가 섞일 수 있어 종류만 남긴다
+    return JSONResponse(status_code=500, content={"error_code": "SERVICE_UNAVAILABLE",
+                                                  "message": make_error("SERVICE_UNAVAILABLE").message})
+
+
 @router.post("/api/ask")
 def ask(body: AskBody, debug: bool = False, deps: Deps = Depends(get_deps)):
     try:
         result = answer_question(body.model_id, body.question, deps, get_settings(), debug=debug,
-                                 history=[t.model_dump() for t in body.history])
+                                 history=[t.model_dump() for t in body.history], picked_term=body.picked_term)
         if debug:
             result["search_bundle"] = get_settings().search_bundle
         return result
     except AppError as e:
         return _error(e)
     except Exception as e:
-        log.error("ask 실패: %s", type(e).__name__)  # 메시지에 접속 주소·키가 섞일 수 있어 종류만 남긴다
-        return JSONResponse(status_code=500, content={"error_code": "SERVICE_UNAVAILABLE",
-                                                      "message": make_error("SERVICE_UNAVAILABLE").message})
+        return _crash("ask", e)
+
+
+@router.post("/api/ask/terms")
+def ask_terms(body: TermsBody, debug: bool = False, deps: Deps = Depends(get_deps)):
+    try:
+        return suggest_terms(body.model_id, body.question, deps, get_settings(), debug=debug)
+    except AppError as e:
+        return _error(e)
+    except Exception as e:
+        return _crash("ask_terms", e)
 
 
 def register_error_handlers(app: FastAPI) -> None:

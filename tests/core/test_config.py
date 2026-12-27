@@ -130,3 +130,17 @@ def test_search_bundle_unknown_value_in_preview_raises(monkeypatch):
     with pytest.raises(ValueError):
         get_settings()
     get_settings.cache_clear()
+
+
+def test_reask_defaults_off_and_env(monkeypatch):  # 되묻기(v4.1): 비면 꺼짐
+    names = ("REASK_MODEL", "REASK_REASONING_EFFORT", "REASK_TIMEOUT_S", "REASK_MAX_OUTPUT_TOKENS")
+    read = lambda s: (s.reask_model, s.reask_reasoning_effort, s.reask_timeout_s, s.reask_max_output_tokens)
+    for n in names:
+        monkeypatch.delenv(n, raising=False)
+    get_settings.cache_clear()
+    assert read(get_settings()) == ("", "none", 8.0, 1000)
+    for n, v in zip(names, ("gpt-6-luna", "low", "6", "500")):
+        monkeypatch.setenv(n, v)
+    get_settings.cache_clear()
+    assert read(get_settings()) == ("gpt-6-luna", "low", 6.0, 500)
+    get_settings.cache_clear()

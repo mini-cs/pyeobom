@@ -228,3 +228,13 @@ def test_trace_refine_stage_is_generation_with_tokens(fake_langfuse):
     assert refine["as_type"] == "generation"
     usage = [r["update"]["usage_details"] for r in fake_langfuse.records if "usage_details" in r.get("update", {})]
     assert {"input_tokens": 150, "output_tokens": 20} in usage
+
+
+def test_trace_reask_stage_is_generation_with_reason_and_tokens(fake_langfuse):  # 되묻기(v4.1): 낱말은 남기지 않고 이유·토큰만
+    with observability.Tracer(fake_langfuse).span("reask", model="gpt-6-luna") as span:
+        span.update(reask_reason="ok", input_tokens=150, output_tokens=20)
+    reask = [r for r in fake_langfuse.records if r.get("name") == "reask"][0]
+    assert reask["as_type"] == "generation" and reask["model"] == "gpt-6-luna"
+    with pytest.raises(ValueError):
+        with observability.Tracer(fake_langfuse).span("reask", term="낱말"):
+            pass
