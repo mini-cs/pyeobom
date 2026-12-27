@@ -519,6 +519,66 @@ def test_time_refuses_production_url(out):
             _re().main(["time", *argv])
 
 
+def _reply(effort, **kw):
+    return {"terms": ["가짜제습"], "reason": "ok", "latency_ms": 2000, "input_tokens": 1000, "output_tokens": 100,
+            "reasoning_effort": effort, "reasoning_tokens": 7} | kw
+
+
+@pytest.mark.parametrize("wrong", [{"reasoning_effort": "low"}, {"reasoning_effort": None}], ids=["swapped", "missing"])
+def test_time_rows_stop_on_other_effort(wrong):
+    cases = [CASE | {"id": f"r{i:02d}"} for i in range(1, 21)]
+    with pytest.raises(SystemExit):
+        _re().time_rows(cases, lambda effort, body: _reply(effort) | (wrong if effort == "none" else {}))
+
+
+def test_time_rows_keep_http_errors_as_error_rows():   # 오류 응답에는 추론 설정이 없다: 멈추지 않고 오류 줄로 남긴다
+    m = _re()
+    rows = m.time_rows([CASE | {"id": "r01"}], lambda effort, body: {"error_code": "HTTP 504"} if effort == "low" else _reply(effort))
+    assert [(r["effort"], r["error"], r["reasoning_tokens"]) for r in rows] == [("none", "", 7), ("low", "HTTP 504", 0)]
+
+
+@pytest.fixture
+def run_time(out, monkeypatch):
+    """time 명령을 네트워크 없이 끝까지: health와 post_ask만 가짜. reply(몇 번째 요청, 설정) → 응답."""
+    m = _re()
+    import ingest.__main__
+    monkeypatch.setattr(ingest.__main__, "load_env", lambda: None)
+    monkeypatch.setattr(m.urllib.request, "urlopen", lambda req, timeout: io.StringIO('{"status": "ok"}'))
+    _stub_cases(monkeypatch, [CASE | {"id": f"r{i:02d}", "question": f"가짜 질문 {i:02d}"} for i in range(1, 21)])
+    sent = []
+
+    def run(reply):
+        def post(url, body, *, secret, path):
+            effort = "none" if "none" in url else "low"
+            sent.append((effort, body["question"], path))
+            return reply(len(sent), effort)
+        monkeypatch.setattr(m, "post_ask", post)
+        m.main(["time", "--none", "https://none.vercel.app", "--low", "https://low.vercel.app"])
+    run.sent = sent
+    return run
+
+
+def test_time_wakes_each_deploy_once_and_leaves_it_out(run_time, out, capsys):
+    run_time(lambda n, effort: _reply(effort, latency_ms=11500 if n <= 2 else 9000 if n == 3 else 2000))
+    assert run_time.sent[:2] == [("none", "가짜 질문 02", "/api/ask/terms"), ("low", "가짜 질문 02", "/api/ask/terms")]
+    assert len(run_time.sent) == 22 and all(q != "가짜 질문 02" for _, q, _ in run_time.sent[2:])
+    rows = _re().read_rows(out / "time.csv")
+    assert len(rows) == 20 and {r["reasoning_tokens"] for r in rows} == {"7"}
+    text = capsys.readouterr().out
+    lines = [json.loads(line) for line in text.splitlines()]
+    assert [(x["warm_up"], x["latency_ms"], x["cost_usd"]) for x in lines[:2]] == [(e, 11500, pytest.approx(0.00015)) for e in ("none", "low")]
+    assert lines[2]["none"]["max_ms"] == 9000 and lines[2]["none"]["avg_ms"] == 2700   # 깨운 뒤 느린 줄은 빼지 않는다
+    assert "가짜" not in text
+
+
+@pytest.mark.parametrize("bad", [{"error_code": "HTTP 504"}, {"reason": "api_error"}, {"reason": "off"}, {"reasoning_effort": "none"}],
+                         ids=["http", "api_error", "off", "effort"])
+def test_time_stops_after_bad_wake_up(run_time, out, bad):
+    with pytest.raises(SystemExit):
+        run_time(lambda n, effort: ({} if "error_code" in bad else _reply(effort)) | bad if effort == "low" else _reply(effort))
+    assert len(run_time.sent) == 2 and not list(out.iterdir())
+
+
 def test_time_rows_alternate_and_stop_when_off():
     m = _re()
     cases = [CASE | {"id": f"r{i:02d}"} for i in range(1, 21)]
@@ -526,7 +586,7 @@ def test_time_rows_alternate_and_stop_when_off():
 
     def post(effort, body):
         calls.append((effort, body))
-        return {"terms": ["가짜제습"], "reason": "timeout" if effort == "low" else "ok", "latency_ms": 2000, "input_tokens": 1000, "output_tokens": 100}
+        return _reply(effort, reason="timeout" if effort == "low" else "ok")
 
     rows = m.time_rows(cases, post)
     assert [c[0] for c in calls[:4]] == ["none", "low", "low", "none"] and len(calls) == 20
