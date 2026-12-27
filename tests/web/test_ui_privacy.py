@@ -1,4 +1,4 @@
-"""개인정보 처리방침 페이지(public/privacy.html, 2026-11-25 사용자 결정). 문구는 채팅 Claude 초안 3판 그대로."""
+"""개인정보 처리방침 페이지(public/privacy.html, 2026-11-25 사용자 결정). 문구는 채팅 Claude 초안 3판에서 2026-12-27에 세 줄 고침(되묻기 v4.1)."""
 from pathlib import Path
 
 import pytest
@@ -33,6 +33,7 @@ def test_privacy_page_has_every_line_of_draft_3(page):
     text = " ".join(page.locator("body").inner_text().split())
     missing = [line for line in LINES if line.strip() and " ".join(line.split()) not in text]
     assert missing == []
+    assert "시행일: 2026-11-25" not in text   # 옛 날짜가 새 날짜와 함께 남지 않게
 
 
 def test_privacy_page_links_home_and_fits_phone_width(page):
