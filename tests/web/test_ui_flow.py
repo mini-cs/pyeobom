@@ -1772,7 +1772,7 @@ def test_reask_off_no_terms_request(open_page, reask):
     assert r.calls == []
     expect(page.locator(".reask")).to_have_count(0)
     body = page.locator(".turn .answer-body")
-    assert body.evaluate("(b) => [...b.children].map((c) => c.tagName + '.' + c.className)") == ["P.answer", "A."]   # 지금과 같은 두 줄
+    assert body.evaluate("(b) => [...b.children].map((c) => c.tagName + '.' + c.className)") == ["P.answer", "A.doc-link"]   # 지금과 같은 두 줄
     send(page, "가짜 질문 2")
     wait_turns(page, 2)
     page.wait_for_load_state("networkidle")
@@ -1800,7 +1800,7 @@ def test_reask_box_copy_and_order(open_page):
     box = page.get_by_role("group", name=ASK_LINE)
     expect(box.locator("p")).to_have_text([ASK_LINE])
     expect(box.get_by_role("button")).to_have_text(["제습으로 찾기", "송풍으로 찾기", "아니에요"])
-    assert page.locator(".turn .answer-body").evaluate("(b) => [...b.children].map((c) => c.className || c.tagName)") == ["answer", "A", "reask"]
+    assert page.locator(".turn .answer-body").evaluate("(b) => [...b.children].map((c) => c.className)") == ["answer", "doc-link", "reask"]
     expect(page.locator("#chat-status")).to_have_text(ASK_LINE)   # 화면 읽기 프로그램에 알림
     expect(page.locator("#question")).to_be_focused()   # 포커스는 옮기지 않는다
     assert r.calls == [{"model_id": "washer-lg-fx25", "question": "가린:가짜 질문"}]

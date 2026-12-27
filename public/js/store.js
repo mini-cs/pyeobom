@@ -62,7 +62,7 @@ export function deleteAllConversations(storage) {
   return readState(storage).ok && write(storage, []);
 }
 
-// 서버 응답에서 저장할 6개 항목만 꺼낸다. 원래 질문(question)은 저장하지 않는다.
+// 서버 응답에서 저장할 6개 항목만 꺼낸다(되묻기에서 고른 낱말로 답했을 때만 picked_term까지 7개). 원래 질문(question)은 저장하지 않는다.
 export function toStoredTurn(response) {
   if (!response || response.error_code) return null;
   const kind = response.reason === "other_brand" ? "other_brand" : response.found === true ? "answer" : "not_found";
@@ -73,6 +73,7 @@ export function toStoredTurn(response) {
     found: response.found === true,
     citations: response.citations ?? [],
     kind,
+    ...(response.picked_term ? { picked_term: response.picked_term } : {}),
   };
 }
 

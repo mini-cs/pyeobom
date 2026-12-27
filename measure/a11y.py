@@ -1,6 +1,6 @@
 """v1.5 화면 상태 전부(계획 3 채택 조건 4)에 axe-core를 돌려 위반·확인 필요 수를 잰다(AI 비용 없음).
 
-`/api/ask`는 언제나 Playwright로 가로채 고정 응답(measure/fixtures/)을 돌려주므로 AI를 부르지 않는다.
+`/api/ask`와 `/api/ask/terms`(되묻기 후보)는 언제나 Playwright로 가로채 고정 응답(measure/fixtures/)을 돌려주므로 AI를 부르지 않는다.
 주소를 주지 않으면 public/을 로컬 정적 서버로 띄우고 `/api/models`도 data/models.json 공개 필드로 가로챈다.
 주소(미리보기)를 주면 `/api/models`는 그 주소의 실제 API를 쓴다(AI·DB 호출 없음).
 사용법: .venv/Scripts/python -m measure.a11y [주소]   (먼저 measure/에서 npm install)
@@ -60,7 +60,13 @@ STATES = {
     # 2026-11-27 2차 Task 11 ① 내 요청: 로그인 뒤 첫 화면 요약 줄, #requests 목록(가짜 Supabase의 가짜 요청 MY_REQUESTS)
     "landing-my-requests": ["model:건조기", "nomodel", "email", "code", "home-requests"],
     "requests-list": ["model:건조기", "nomodel", "email", "code", "home-requests", "requests"],
+    # 2026-12-27 되묻기(v4.1): 못 찾은 답 아래 상자 — 찾는 동안, 묻기, 낱말을 고른 뒤, "아니에요" 뒤
+    "chat-reask-loading": ["chat", "ask:not_found", "reask-loading"],
+    "chat-reask": ["chat", "ask:not_found", "reask"],
+    "chat-reask-picked": ["chat", "ask:not_found", "reask", "reask-pick"],
+    "chat-reask-dismissed": ["chat", "ask:not_found", "reask", "reask-no"],
 }
+REASK_STATES = {"chat-reask-loading", "chat-reask", "chat-reask-picked", "chat-reask-dismissed"}
 LOCAL_ONLY = {"model-dryer", "login-sheet", "login-code", "request-form", "request-done", "drawer-account", "switch-confirm",
               "landing-my-requests", "requests-list"}
 SUPABASE = "https://supabase.test"   # 가짜 주소. 실제 Supabase·메일은 부르지 않는다
@@ -81,7 +87,8 @@ MY_REQUESTS = [  # 가짜 요청(상태 4가지). 읽기(GET /rest/v1/model_requ
      "model_id": None, "reason": None, "updated_at": "2026-11-25T03:00:00Z"},
 ]
 NO_SAVE = "Storage.prototype.setItem = function () { throw new DOMException('측정용 공간 부족', 'QuotaExceededError'); };"
-FIXTURES = {"found": "ask_found.json", "not_found": "ask_not_found.json", "other_brand": "ask_other_brand.json"}
+FIXTURES = {"found": "ask_found.json", "not_found": "ask_not_found.json", "other_brand": "ask_other_brand.json",
+            "picked": "ask_picked.json"}
 
 
 def summarize_violations(results: dict) -> dict:
@@ -141,6 +148,19 @@ def _ask_handler(replies, held):
     return on_ask
 
 
+def route_reask(context, state: str, held: list) -> None:
+    """후보 요청은 모든 상태에서 가로챈다(주소를 준 실행도 실제 AI로 가지 않게). 새 상태만 켜진 설정과 고정 후보를 받는다."""
+    if state == "chat-reask-loading":
+        context.route("**/api/ask/terms", lambda route: held.append(route))   # 붙잡아 둔다(내장 함수는 처리기로 못 씀)
+    else:
+        name = "ask_terms.json" if state in REASK_STATES else "ask_terms_none.json"
+        body = json.loads((HERE / "fixtures" / name).read_text(encoding="utf-8"))
+        context.route("**/api/ask/terms", lambda route: route.fulfill(json=body))
+    if state in REASK_STATES:
+        context.route("**/api/public-config", lambda route: route.fulfill(
+            json={"supabase_url": SUPABASE, "supabase_anon_key": "fake", "reask": True}))
+
+
 def _settle(page):
     # 글꼴을 받고, 끝나는 움직임(서랍 슬라이드 등)이 끝난 뒤 잰다. 무한 반복(진행 막대)은 기다리지 않는다
     page.evaluate("async () => { await document.fonts.ready; }")
@@ -183,6 +203,17 @@ def _prepare(page, base, steps, replies):
         elif action == "links":
             page.locator(".turn .offer").last.click()
             page.locator(".turn .doc-links a").first.wait_for()
+        elif action == "reask-loading":
+            page.locator(".reask .progress").wait_for()
+        elif action == "reask":
+            page.locator(".reask-pick").first.wait_for()
+        elif action == "reask-pick":
+            replies.append("picked")
+            page.locator(".reask-pick").first.click()
+            page.locator(".turn .rewritten").wait_for()
+        elif action == "reask-no":
+            page.get_by_role("button", name="아니에요").click()
+            page.locator(".reask button").first.wait_for(state="detached")
         elif action == "nomodel":
             page.get_by_role("button", name="내 모델이 없어요").click()
             page.locator("#login-email").wait_for()
@@ -267,6 +298,7 @@ def run(url: str | None = None) -> dict:
                 context.route(f"{SUPABASE}/**", _fake_supabase)
             replies, held = [], []
             context.route("**/api/ask", _ask_handler(replies, held))
+            route_reask(context, state, held)
             if models is not None:
                 context.route("**/api/models", lambda route: route.fulfill(json=models))
             if "nosave" in steps:

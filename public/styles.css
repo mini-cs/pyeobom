@@ -81,7 +81,7 @@ button { font: inherit; letter-spacing: inherit; }
 :focus-visible { outline: 2px solid transparent; outline-offset: 2px; box-shadow: var(--focus-ring); }
 h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: none; }  /* 화면을 바꿀 때 옮겨 오는 포커스라 링은 그리지 않는다 */
 /* 회색 면 요소는 틈도 면 색이라 흰 줄이 뜨지 않는다(결정기록 024 결정 11). 검은 버튼·흰 바탕 글자 버튼은 위의 흰 틈 */
-.conv-card:focus-visible, .model-card:focus-visible, .tile:focus-visible, .suggestion:focus-visible, .offer:focus-visible,
+.conv-card:focus-visible, .model-card:focus-visible, .tile:focus-visible, .suggestion:focus-visible, .offer:focus-visible, .reask-pick:focus-visible,
 .composer-box:has(textarea:focus-visible) { box-shadow: var(--focus-ring-surface); }
 
 [hidden] { display: none !important; }  /* display를 준 요소도 hidden이면 숨긴다 */
@@ -288,6 +288,21 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
   border: 0; border-radius: var(--radius-pill);
   font-size: var(--text-sm); line-height: var(--leading-ui); font-weight: var(--weight-semibold);
   text-align: left; cursor: pointer;
+}
+/* 되묻기(v4.1): 못 찾은 답 아래 회색 상자. 흰 알약 버튼은 줄이 넘치면 아래로 내린다 */
+.reask {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface); border-radius: var(--radius-md);
+}
+.reask-title { font-weight: var(--weight-semibold); }
+.reask-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.reask-pick {
+  min-height: var(--tap-min); max-width: 100%; padding: var(--space-2) var(--space-4);
+  background: var(--color-bg); color: var(--color-text);
+  border: 0; border-radius: var(--radius-pill);
+  font-size: var(--text-sm); line-height: var(--leading-ui); font-weight: var(--weight-semibold);
+  text-align: left; overflow-wrap: anywhere; cursor: pointer;
 }
 .doc-links { display: flex; flex-direction: column; gap: var(--space-2); }
 .doc-link-row { display: flex; align-items: center; gap: var(--space-2); }
