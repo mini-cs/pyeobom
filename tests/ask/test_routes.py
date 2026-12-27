@@ -113,6 +113,7 @@ def test_get_deps_uses_hybrid_when_search_mode_is_hybrid(monkeypatch):
 def test_get_deps_refine_off_without_setting(monkeypatch, env):  # 첫 질문 다듬기(v1.96): 설정이 없거나 vector가 아니면 꺼짐
     import app.ask.routes as routes
     monkeypatch.delenv("REFINE_MODEL", raising=False)
+    monkeypatch.delenv("REASK_MODEL", raising=False)  # deepeval 플러그인이 로컬 .env를 읽어 올려도(되묻기와 다듬기는 함께 켤 수 없음)
     monkeypatch.delenv("SEARCH_MODE", raising=False)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
@@ -127,6 +128,7 @@ def test_get_deps_refine_on_passes_product_name(monkeypatch):
     import app.ask.routes as routes
     from app.answer.refine import RefineResult
     monkeypatch.setenv("REFINE_MODEL", "gpt-6-luna")
+    monkeypatch.delenv("REASK_MODEL", raising=False)
     monkeypatch.delenv("SEARCH_MODE", raising=False)
     calls = []
     monkeypatch.setattr(routes, "refine_question",
@@ -238,6 +240,7 @@ def test_get_deps_bundle_with_refine_raises(monkeypatch):  # 사용자 결정 (2
     monkeypatch.setattr(routes, "get_conn", lambda: contextlib.nullcontext(_Conn()))
     monkeypatch.setattr(routes, "refine_question", lambda *a, **kw: RefineResult("x", False, "same"))
     monkeypatch.setenv("REFINE_MODEL", "gpt-6-luna")
+    monkeypatch.delenv("REASK_MODEL", raising=False)
     monkeypatch.delenv("SEARCH_MODE", raising=False)
     monkeypatch.setenv("VERCEL_ENV", "preview")
     monkeypatch.setenv("SEARCH_BUNDLE", "emb_large")
