@@ -117,6 +117,18 @@ def test_write_blind_single_csv_keeps_old_names(tmp_path, monkeypatch):
     assert write_blind(r, {}).name == "stage2-blind-sheet.md"
 
 
+def test_write_blind_out_folder(tmp_path, monkeypatch):  # 되묻기(v4.1): 저장 폴더를 받으면 거기에만, 이름은 그대로
+    import measure.stage2 as s2
+    monkeypatch.setattr(s2, "ROOT", tmp_path)
+    (tmp_path / "measure" / "out").mkdir(parents=True)
+    (tmp_path / "other").mkdir()
+    r = tmp_path / "x.csv"
+    _csv(r, [{"id": "p01-1", "method": "m0", "type": "paraphrase", "question": "q", "expected_ref": "", "answer": "A"}])
+    assert write_blind(r, {}, label="reask-s0", out=tmp_path / "other") == tmp_path / "other" / "reask-s0-blind-sheet.md"
+    assert sorted(p.name for p in (tmp_path / "other").iterdir()) == ["reask-s0-blind-key.json", "reask-s0-blind-sheet.md"]
+    assert not list((tmp_path / "measure" / "out").iterdir())
+
+
 # 조각 설명 붙이기(v1.95) Task 2: 두 벌 모두 찾은 답끼리 응답 시간 쌍
 def lat(method, qid, latency, *, run="r1", found=True, blocked=False):
     return {"method": method, "id": qid, "run": run, "found": found, "rule_blocked": blocked, "latency_ms": latency}
