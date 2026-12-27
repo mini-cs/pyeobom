@@ -151,7 +151,7 @@ tests/e2e/test_request_flow_live.py(integration, 운영 주소, 실제 메일 �
 |---|---|
 | 주소 | GET https://pyeobom.help/api/wake (`app/wake/`) |
 | Cron(UTC, `vercel.json`) | `23 1 * * *`, `23 9 * * *`, `23 17 * * *` (Hobby는 작업마다 하루 1번, 정한 시각의 한 시간 안 어느 때) (Vercel 문서 표는 ±59분, 예시는 정각부터 1시간으로도 읽힘 — 개발일지 2026-11-29) |
-| 인증 | `Authorization: Bearer <CRON_SECRET>` (Vercel Cron이 보냄. 값은 Vercel Production에만, 여기에 적지 않음. 서버는 앞뒤 빈칸을 떼고 비교) |
+| 인증 | `Authorization: Bearer <CRON_SECRET>` (Vercel Cron이 보냄. 값은 Vercel Production에 필요하고 Preview에도 들어 있지만 Cron은 운영 배포에서만 돎. 값은 여기에 적지 않음. 서버는 앞뒤 빈칸을 떼고 비교) |
 | 읽기 | `GET /rest/v1/model_requests?select=id&limit=1`, 머리글 `apikey`에 비밀 키만, 시간 제한 10초. 결과는 버림(표 내용은 바꾸지 않음) |
 | 필요한 권한 | `grant select on table public.model_requests to service_role` (`supabase/schema.sql`). 새 표를 자동으로 열지 않는 프로젝트라 서버 키에도 읽기 권한이 없다. 없으면 Supabase가 403(`permission denied for table model_requests`)을 돌려주고 `/api/wake`는 502 `rest_403`(2026-11-28 병합 뒤 확인) 운영에는 2026-11-28에 이 한 줄만 SQL 편집기에서 따로 실행함(schema.sql은 다시 실행하면 create에서 멈춤). |
 

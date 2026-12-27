@@ -109,6 +109,7 @@ DATABASE_URL=postgresql://user:password@host/db?sslmode=require   # Neon 접속 
 OPENAI_EMBED_MODEL=text-embedding-3-large
 OPENAI_EMBED_DIMENSIONS=1536
 OPENAI_CHAT_MODEL=gpt-6-luna
+REASK_MODEL=gpt-6-luna
 EMBED_DIM=1536
 OPENAI_REASONING_EFFORT=low
 SEARCH_MODE=vector
@@ -125,7 +126,7 @@ RESEND_API_KEY=          # 알림 메일 보내기
 NOTIFY_WEBHOOK_SECRET=   # 웹훅 → /api/notify 인증
 OPERATOR_EMAIL=          # 운영자 알림을 받을 주소
 MAIL_FROM=               # 보내는 주소
-CRON_SECRET=             # 깨우기 /api/wake 인증(운영 Vercel Production에만, 로컬은 비워 둠)
+CRON_SECRET=             # 깨우기 /api/wake 인증(Vercel Production에 필요, Preview에도 있지만 Cron은 운영 배포에서만 돎, 로컬은 비워 둠)
 ```
 
 - 운영 비밀 값은 Vercel 대시보드에만 있습니다(저장소·`.env.example`에는 이름만).
@@ -197,7 +198,7 @@ done
 
 - **구조:** 루트 `index.py`가 FastAPI 앱을 노출하고, `public/`은 Vercel CDN이 제공합니다. `vercel.json`이 `framework: fastapi`와 함수 지역 `regions: ["sin1"]`을 고정합니다(결정기록 013·018).
 - **데이터베이스:** Neon Postgres + pgvector(`ap-southeast-1`)이고, 함수와 같은 싱가포르에 둡니다.
-- **환경 변수:** `.env.example`의 키를 Vercel 대시보드의 Production·Preview에 직접 입력합니다. 값은 저장소·화면·로그에 남기지 않습니다. `FORCE_FAIL`은 운영(Production)에 넣지 않습니다. 2차의 `CRON_SECRET`은 Production에만 넣습니다.
+- **환경 변수:** `.env.example`의 키를 Vercel 대시보드의 Production·Preview에 직접 입력합니다. 값은 저장소·화면·로그에 남기지 않습니다. `FORCE_FAIL`은 운영(Production)에 넣지 않습니다. 2차의 `CRON_SECRET`은 Production에 필요합니다. Preview에도 들어 있지만 Cron은 운영 배포에서만 돕니다.
 - **도메인(2차):** 운영 주소는 https://pyeobom.help 이고, 옛 주소 https://pyeobom.vercel.app 도 아직 응답합니다.
 - **예약(2차):** `vercel.json`의 `crons`가 하루 3번 `/api/wake`를 불러 Supabase 무료 프로젝트가 활동 부족으로 멈추지 않게 합니다(PR #108, `db.md` "Supabase 깨우기").
 - **검색 방식 `SEARCH_MODE`:** 운영은 `vector`입니다. 벡터 검색을 하고, 근거에 없는 에러 코드면 진단 안내 쪽을 덧붙입니다(결정기록 019). `hybrid`(질문 단어·코드 키워드를 섞음)는 시도한 뒤 채택하지 않은 실험용입니다(결정기록 020).
@@ -295,6 +296,7 @@ done
 | 046 | 임베딩 large 깊게 측정(v2.2) 측정 전 결정 |
 | 047 | 임베딩 large 깊게 측정(v2.2) 결론: 반영 |
 | 048 | 되묻기(v4.1) 측정 전 결정 |
+| 049 | 되묻기(v4.1) 결론: 반영 |
 
 - 최종 설정을 한곳에서 보려면 015를 보면 됩니다. 임베딩은 그 뒤 047에서 `text-embedding-3-large`(1536차원)로 바뀌었습니다.
 - 2차 문서: `PRD.md`, `db.md`, 설계 `docs/superpowers/specs/2026-11-17-phase2-model-request-design.md`, 계획 `docs/superpowers/plans/2026-11-21-phase2-model-request-plan.md`

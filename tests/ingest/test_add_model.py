@@ -270,7 +270,7 @@ def test_ingest_command_refuses_over_budget(monkeypatch, tmp_path):
 
 # 검토 지적 처리(2026-11-26 사용자 결정 4·5)
 PROD = Settings(openai_api_key="", database_url="", openai_embed_model="text-embedding-3-large", openai_embed_dimensions=1536,
-                openai_chat_model="gpt-6-luna", embed_dim=1536, rewrite_model="gpt-6-luna")  # 운영 그대로
+                openai_chat_model="gpt-6-luna", embed_dim=1536, rewrite_model="gpt-6-luna", reask_model="gpt-6-luna")  # 운영 그대로
 
 
 def test_prod_settings_fixture_matches_production():
