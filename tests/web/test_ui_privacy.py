@@ -1,4 +1,4 @@
-"""개인정보 처리방침 페이지(public/privacy.html, 2026-11-25 사용자 결정). 문구는 채팅 Claude 초안 3판에서 2026-12-27에 세 줄 고침(되묻기 v4.1)."""
+"""개인정보 처리방침 페이지(public/privacy.html, 2026-11-25 사용자 결정). 문구는 채팅 Claude 초안 3판에서 2026-12-27에 네 줄 고침(되묻기 v4.1)."""
 from pathlib import Path
 
 import pytest
