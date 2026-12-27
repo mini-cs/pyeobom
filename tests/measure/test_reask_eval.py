@@ -251,9 +251,18 @@ def test_second_stops_on_picks_hash_mismatch(out, tmp_path):
 
 
 # ── 세기와 관문 ──
-def _unit(verdict=None, *, case=CASE, found=True, first=None, error="", terms=("가짜제습",)):
+def _unit(verdict=None, *, case=CASE, found=True, first=None, error="", terms=("가짜제습",), reason="ok"):
     second = None if verdict is None and found and not error else {"found": found, "error": error, "human_verdict": verdict or ""}
-    return {"first": _first(case, **(first or {})), "terms": list(terms), "picked": terms[0] if second and terms else None, "second": second}
+    return {"first": _first(case, **(first or {})), "terms": list(terms), "reason": reason,
+            "picked": terms[0] if second and terms else None, "second": second}
+
+
+def test_counts_api_error_of_terms_request_is_error():
+    # 후보 요청이 실패해 후보가 없는 것을 "환각 없음"으로 세면 관문을 잘못 통과한다. timeout·not_json은 서비스에서도 "후보 없음"이다
+    m = _re()
+    c = m.counts([_unit(terms=(), reason="api_error"), _unit(case=TRAP, terms=(), reason="api_error"),
+                  _unit(terms=(), reason="timeout"), _unit(terms=(), reason="not_json"), _unit(terms=(), reason="none")])
+    assert (c["errors"], c["a"], c["trap_n"], c["shown"]) == (2, 4, 1, 0)
 
 
 def test_counts_definition():
@@ -306,13 +315,19 @@ def test_gate_needs_criteria_file(out):
         _re().main(["gate", "s1"])
 
 
-def _write_flow(out, first, terms, second, *, stage="s1", runs=("r1", "r2")):
-    """이미 돌린 것처럼 결과 파일을 만든다(모두 가짜)."""
+def _settings_file(path, **experiment):
+    path.with_suffix(".settings.json").write_text(json.dumps({"experiment": experiment}), encoding="utf-8")
+
+
+def _write_flow(out, first, terms, second, *, stage="s1", runs=("r1", "r2"), efforts=("none",), wide=False):
+    """이미 돌린 것처럼 결과 파일과 실행 설정을 만든다(모두 가짜)."""
     m = _re()
     for run in runs:
         m.write_rows(out / f"first-{stage}-{run}.csv", m.FIRST_COLUMNS, [r for r in first if r["run"] == run])
         m.write_jsonl(out / f"terms-{stage}-{run}.jsonl", [t for t in terms if t["run"] == run])
+        _settings_file(out / f"terms-{stage}-{run}.jsonl", reask=[m.method_now(e) for e in efforts])
     m.write_rows(out / f"second-{stage}.csv", m.SECOND_COLUMNS, second)
+    _settings_file(out / f"second-{stage}.csv", wide_top_k=REASK_K if wide else None)
 
 
 def _second(case=CASE, run="r1", method="reask-none", answer="가짜 답", **kw):
@@ -374,6 +389,22 @@ def test_gate_with_error_rows_leaves_decision_to_user(out, monkeypatch):
     assert not (out / "stage1-pass.json").exists()
 
 
+def test_gate_with_terms_api_error_leaves_decision_to_user(out, monkeypatch):
+    m = _re()
+    _s1_flow(out, monkeypatch, n=5)
+    path = out / "terms-s1-r1.jsonl"
+    rows = m.read_jsonl(path)
+    rows[0] |= {"terms": [], "reason": "api_error"}
+    path.unlink()
+    m.write_jsonl(path, rows)
+    second = m.read_rows(out / "second-s1.csv")
+    (out / "second-s1.csv").unlink()
+    m.write_rows(out / "second-s1.csv", m.SECOND_COLUMNS, [r for r in second if (r["id"], r["run"]) != (rows[0]["id"], "r1")])
+    m.main(["judge-sheet", "s1"])
+    m.main(["gate", "s1", "--verdicts", str(_judge(out, "s1", "정답"))])
+    assert not (out / "stage1-pass.json").exists()
+
+
 @pytest.mark.parametrize("lost", ["first-s1-r2.csv", "terms-s1-r1.jsonl", "second-s1.csv"])
 def test_gate_stops_on_half_written_results(out, monkeypatch, lost):
     # 돌다가 멈춘 실행은 앞줄만 남는다. 적은 줄 수로 세면 a가 작아지고 틀린 답이 빠진다
@@ -387,13 +418,68 @@ def test_gate_stops_on_half_written_results(out, monkeypatch, lost):
         m.main(["gate", "s1", "--verdicts", str(verdicts)])
 
 
+def test_terms_stopped_before_first_row_is_not_empty_result(out, monkeypatch):
+    # 첫 호출에서 멈추면 0줄 파일이 남는다. 있어야 할 줄은 그 파일이 아니라 실행 설정과 1차 답으로 정한다
+    m = _re()
+    _stub_cases(monkeypatch, [CASE])
+    _write_flow(out, [_first()], [], [], stage="s0", runs=("r1",), efforts=("none", "low"))
+    for argv in (["pick-sheet", "s0"], ["judge-sheet", "s0"]):
+        with pytest.raises(SystemExit):
+            m.main(argv)
+    assert not (out / "pick-s0-sheet.md").exists()
+
+
+def test_terms_with_nothing_to_reask_may_be_empty(out, monkeypatch):
+    m = _re()
+    _stub_cases(monkeypatch, [CASE])
+    _write_flow(out, [_first(found=True)], [], [], stage="s0", runs=("r1",))
+    assert m.read_terms("s0") == [] and m.read_second("s0") == []
+
+
+def test_second_wide_stopped_before_first_wide_row(out, monkeypatch):
+    m = _re()
+    _stub_cases(monkeypatch, [CASE])
+    _write_flow(out, [_first()], [_terms()], [_second()], stage="s0", runs=("r1",), wide=True)
+    with pytest.raises(SystemExit):
+        m.main(["judge-sheet", "s0"])
+
+
+@pytest.mark.parametrize("name", ["terms-s0-r1.settings.json", "second-s0.settings.json"])
+def test_missing_run_settings_stops(out, monkeypatch, name):
+    m = _re()
+    _stub_cases(monkeypatch, [CASE])
+    _write_flow(out, [_first()], [_terms()], [_second()], stage="s0", runs=("r1",))
+    m.read_second("s0")
+    (out / name).unlink()
+    with pytest.raises(SystemExit):
+        m.read_second("s0")
+
+
+def test_judge_sheet_mixes_sentence_order(out, monkeypatch):
+    # 다시 답 파일은 되묻기 줄이 먼저, 넓혀 답하기 줄이 나중이다. 그 순서로 적으면 넓혀 답하기만 찾은 문장이 끝에 모인다
+    import re
+    m = _re()
+    cases = [CASE | {"id": f"p{i:02d}"} for i in range(12)]
+    wide_only = {c["id"] for c in cases[::2]}
+    _stub_cases(monkeypatch, cases)
+    _write_flow(out, [_first(c) for c in cases], [_terms(c) for c in cases],
+                [_second(c, found=c["id"] not in wide_only) for c in cases]
+                + [_second(c, method="wide", picked_term="", picked_used="", found=c["id"] in wide_only) for c in cases],
+                stage="s0", runs=("r1",), wide=True)
+    monkeypatch.setattr(random, "SystemRandom", lambda: random.Random(7))
+    m.main(["judge-sheet", "s0"])
+    order = re.findall(r"^## (p\d+)", (out / "reask-s0-blind-sheet.md").read_text(encoding="utf-8"), re.MULTILINE)
+    assert sorted(order) == [c["id"] for c in cases]
+    assert set(order[-6:]) != wide_only and set(order[:6]) != wide_only
+
+
 def test_table_has_numbers_only(out, monkeypatch, capsys):
     m = _re()
     _stub_cases(monkeypatch, [CASE, TRAP])
     efforts = ("none", "low")
     _write_flow(out, [_first(), _first(TRAP)], [_terms(c, effort=e) for c in (CASE, TRAP) for e in efforts],
                 [_second(c, method=f"reask-{e}") for c in (CASE, TRAP) for e in efforts]
-                + [_second(c, method="wide", picked_term="", picked_used="") for c in (CASE, TRAP)], stage="s0", runs=("r1",))
+                + [_second(c, method="wide", picked_term="", picked_used="") for c in (CASE, TRAP)], stage="s0", runs=("r1",), efforts=efforts, wide=True)
     m.main(["judge-sheet", "s0"])
     capsys.readouterr()
     m.main(["table", "s0", "--verdicts", str(_judge(out, "s0", "정답"))])
@@ -452,11 +538,42 @@ def test_time_rows_alternate_and_stop_when_off():
         m.time_rows(cases, lambda effort, body: {"terms": [], "reason": "off", "latency_ms": 0})
 
 
-def _time_file(out, ms=2000):
+def _time_row(i, effort, **kw):
+    return {"id": f"r{i:02d}", "effort": effort, "reason": "ok", "latency_ms": 2000, "terms": 1, "input_tokens": 1000, "output_tokens": 100,
+            "cost_usd": 0.00015, "error": ""} | kw
+
+
+def _time_file(out, ms=2000, bad=None, bad_effort="none", drop=0):
+    """bad: bad_effort 배포의 첫 줄을 바꿀 값. drop: 두 설정에서 뺄 끝 문장 수."""
     m = _re()
-    m.write_rows(out / "time.csv", m.TIME_COLUMNS, [
-        {"id": f"r{i:02d}", "effort": e, "reason": "ok", "latency_ms": ms, "terms": 1, "input_tokens": 1000, "output_tokens": 100,
-         "cost_usd": 0.00015, "error": ""} for i in range(1, 20, 2) for e in ("none", "low")])
+    rows = [_time_row(i, e, latency_ms=ms) for i in list(range(1, 20, 2))[:10 - drop] for e in ("none", "low")]
+    if bad:
+        rows[("none", "low").index(bad_effort)] |= bad
+    m.write_rows(out / "time.csv", m.TIME_COLUMNS, rows)
+
+
+FAILED = {"http": {"error": "HTTP 504", "latency_ms": "", "reason": "", "cost_usd": 0},
+          "api_error": {"reason": "api_error", "latency_ms": 100, "cost_usd": 0}}
+
+
+@pytest.mark.parametrize("kind", FAILED)
+def test_time_summary_counts_failures_apart(kind):  # 빨리 실패한 줄이 평균을 짧게 만들지 않게
+    s = _re().time_summary([_time_row(1, "none"), _time_row(3, "none", reason="timeout", latency_ms=8000), _time_row(5, "none", **FAILED[kind])])
+    assert (s["none"]["n"], s["none"]["errors"], s["none"]["avg_ms"], s["none"]["timeout_rate"]) == (2, 1, 5000, 0.5)
+
+
+@pytest.mark.parametrize("kw", [{"bad": FAILED["http"]}, {"bad": FAILED["api_error"]}, {"drop": 1}], ids=["http", "api_error", "nine-rows"])
+def test_freeze_stops_when_chosen_effort_has_errors_or_missing_rows(out, kw):
+    _time_file(out, **kw)
+    with pytest.raises(SystemExit):
+        _re().main(["freeze", "--adr-commit", _head(out), "--criteria", str(_criteria(out))])
+    assert not (out / "frozen.json").exists()
+
+
+def test_freeze_ignores_errors_of_other_effort(out):
+    _time_file(out, bad=FAILED["http"], bad_effort="low")
+    _re().main(["freeze", "--adr-commit", _head(out), "--criteria", str(_criteria(out))])
+    assert (out / "frozen.json").exists()
 
 
 def _criteria(out, data=CRITERIA):
