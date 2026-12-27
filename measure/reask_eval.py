@@ -46,11 +46,13 @@ EXPECTED = {"s0": 41, "s1": 42, "s2": 48}
 RUNS = {"s0": ("r1",), "s1": ("r1", "r2"), "s2": ("r1", "r2")}
 FORMAT_IDS = ("r01", "r06", "r11")
 TIME_N = 10  # 시간 재기: 설정마다 미리 보기의 홀수 번호 문장 수
+WAKE_ID = "r02"  # 시간 재기 전 깨우기 문장(재는 문장에 없음)
 WIDE = "wide"  # 넓혀 바로 다시 답하기(조각 20개)
 NO = "아니에요"
 FIRST_COLUMNS = COLUMNS + ["run", "model_id"]
 SECOND_COLUMNS = FIRST_COLUMNS + ["picked_term", "picked_used"]
-TIME_COLUMNS = ["id", "effort", "reason", "latency_ms", "client_ms", "terms", "input_tokens", "output_tokens", "cost_usd", "error"]
+TIME_COLUMNS = ["id", "effort", "reason", "latency_ms", "client_ms", "terms", "input_tokens", "output_tokens", "reasoning_tokens",
+                "cost_usd", "error"]
 CRITERIA_KEYS = {"s1": {"b_min", "c_max", "h_max"}, "s2": {"b_min", "b_ratio", "a_min", "c_max", "h_max"},
                  "time": {"avg_ms", "timeout_rate"}, "cost": {"avg_usd"}}
 
@@ -362,24 +364,37 @@ def gate(counts: dict, criteria: dict) -> dict:
 
 
 # ── 시간(미리보기 배포 두 개) ──
-def time_rows(cases: list[dict], post: Callable[[str, dict], dict]) -> list[dict]:
-    """미리 보기의 홀수 번호 문장을 두 설정에 번갈아 한 번씩. 후보 낱말은 수만 남긴다."""
-    rows = []
-    odd = [c for c in cases if re.fullmatch(r"r\d*[13579]", c["id"])]
-    for i, case in enumerate(odd):
-        for effort in method_order(list(EFFORTS), i):
-            resp = post(effort, {"model_id": case["model_id"], "question": case["question"]})
-            if resp.get("reason") == "off":
-                raise SystemExit(f"{effort} 배포의 되묻기가 꺼져 있어 멈춤(환경 변수 확인)")
-            inp, outp = resp.get("input_tokens", 0), resp.get("output_tokens", 0)
-            rows.append({"id": case["id"], "effort": effort, "reason": resp.get("reason", ""), "latency_ms": resp.get("latency_ms"),
-                         "client_ms": resp.get("client_ms"), "terms": len(resp.get("terms", [])), "input_tokens": inp,
-                         "output_tokens": outp, "cost_usd": cost_usd(inp, outp), "error": resp.get("error_code", "")})
-    return rows
+def time_one(case: dict, effort: str, post: Callable[[str, dict], dict]) -> dict:
+    """후보 요청 한 번. 후보 낱말은 수만 남긴다. 꺼진 배포나 추론 설정이 다른 배포면 멈춘다(오류 응답에는 설정 값이 없어 보지 않음)."""
+    resp = post(effort, {"model_id": case["model_id"], "question": case["question"]})
+    if resp.get("reason") == "off":
+        raise SystemExit(f"{effort} 배포의 되묻기가 꺼져 있어 멈춤(환경 변수 확인)")
+    if "error_code" not in resp and resp.get("reasoning_effort") != effort:
+        raise SystemExit(f"{effort} 배포의 추론 설정이 {resp.get('reasoning_effort')}라 멈춤(환경 변수 확인)")
+    inp, outp = resp.get("input_tokens", 0), resp.get("output_tokens", 0)
+    return {"id": case["id"], "effort": effort, "reason": resp.get("reason", ""), "latency_ms": resp.get("latency_ms"),
+            "client_ms": resp.get("client_ms"), "terms": len(resp.get("terms", [])), "input_tokens": inp, "output_tokens": outp,
+            "reasoning_tokens": resp.get("reasoning_tokens", 0), "cost_usd": cost_usd(inp, outp), "error": resp.get("error_code", "")}
 
 
 def failed(row: dict) -> bool:
     return bool(row["error"]) or row["reason"] == "api_error"
+
+
+def wake_up(cases: list[dict], post: Callable[[str, dict], dict]) -> None:
+    """재기 전에 배포마다 한 번씩(재는 문장에 없는 WAKE_ID). 숫자만 찍고 결과에 넣지 않는다. 오류면 재기 전에 멈춘다."""
+    case = next(c for c in cases if c["id"] == WAKE_ID)
+    for effort in EFFORTS:
+        row = time_one(case, effort, post)
+        say(warm_up=effort, latency_ms=row["latency_ms"], cost_usd=row["cost_usd"])
+        if failed(row):
+            raise SystemExit(f"{effort} 배포를 깨우는 요청이 실패해 재기 전에 멈춤: {row['error'] or row['reason']}")
+
+
+def time_rows(cases: list[dict], post: Callable[[str, dict], dict]) -> list[dict]:
+    """미리 보기의 홀수 번호 문장을 두 설정에 번갈아 한 번씩."""
+    odd = [c for c in cases if re.fullmatch(r"r\d*[13579]", c["id"])]
+    return [time_one(case, effort, post) for i, case in enumerate(odd) for effort in method_order(list(EFFORTS), i)]
 
 
 def time_summary(rows: list[dict]) -> dict:
@@ -557,11 +572,14 @@ def cmd_time(args) -> None:
     from ingest.__main__ import load_env
     load_env()  # 보호 우회 값은 .env에서 읽고 출력하지 않는다
     secret = os.environ.get("VERCEL_AUTOMATION_BYPASS_SECRET") or None
-    for url in urls.values():  # 깨우기(AI 호출 없음)
+    for url in urls.values():  # 배포가 답하는지 먼저 본다(AI·DB 호출 없음)
         req = urllib.request.Request(url.rstrip("/") + "/api/health", headers=bypass_headers(secret))
         with urllib.request.urlopen(req, timeout=60) as resp:
             json.load(resp)  # 보호 화면(HTML)이면 여기서 멈춘다
-    rows = time_rows(load_cases("s0"), lambda e, body: post_ask(urls[e], body, secret=secret, path="/api/ask/terms"))
+    cases = load_cases("s0")
+    post = lambda e, body: post_ask(urls[e], body, secret=secret, path="/api/ask/terms")
+    wake_up(cases, post)
+    rows = time_rows(cases, post)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_rows(path, TIME_COLUMNS, rows)
     say(file=path.name, cost_usd=_cost(rows), **time_summary(rows))
