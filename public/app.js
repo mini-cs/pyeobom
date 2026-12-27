@@ -465,16 +465,21 @@ function drawReask(entry) {
   if (entry.reask) body.append(reaskBox(entry));
 }
 
+const REASK_WAIT_MS = 15_000;  // 서버의 후보 AI 제한 8초보다 길게(배포에서 잰 가장 긴 값 4.4초). 넘으면 후보 없음과 같다
+
 async function suggestTerms(state, entry) {
   if (!(await reaskEnabled()) || !isLatest(state, entry)) return;
   entry.reask = { step: "loading" };
   drawReask(entry);
   let terms = [];
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), REASK_WAIT_MS);
   try {
-    const res = await postJson("/api/ask/terms", { model_id: state.model.id, question: searchedQuestion(entry.turn) });
+    const res = await postJson("/api/ask/terms", { model_id: state.model.id, question: searchedQuestion(entry.turn) }, stop.signal);
     const data = await res.json();
     if (res.ok && Array.isArray(data.terms)) terms = data.terms;
-  } catch { /* 후보는 덤이라 오류를 알리지 않고 지금 모습으로 둔다 */ }
+  } catch { /* 후보는 덤이라 오류도 시간 제한도 알리지 않고 지금 모습으로 둔다 */ }
+  clearTimeout(timer);
   entry.reask = terms.length ? { step: "terms", terms } : null;
   if (!isLatest(state, entry)) return;  // 그사이 새 질문을 보냈거나 다른 대화로 옮겼으면 버린다
   drawReask(entry);
@@ -640,7 +645,7 @@ function saveTurns(state, change) {
   if (state.unsaved && state === chat) ui.saveNote.hidden = false;
 }
 
-const postJson = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const postJson = (url, body, signal) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 
 const isAnswer = (d) => d && !d.error_code && typeof d.answer === "string" && typeof d.question_masked === "string";
 
