@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from app.answer.check import GUIDE_WARNING, NOT_FOUND_MESSAGE, Answer, parse_and_verify
 from app.answer.prompting import build_messages
+from app.answer.reask import REASK_K, ReaskResult
 from app.answer.refine import RefineResult
 from app.answer.rewrite import RewriteResult
 from app.core.brand_guard import guard_message
@@ -29,6 +30,7 @@ class Deps:
     refine: Callable[[str, str], RefineResult] = lambda q, model_id: RefineResult(q, False, "off")
     embed_queries: Callable[[list[str]], list[list[float]]] = lambda texts: _unwired("embed_queries")
     search_queries: Callable[[str, list[list[float]], int], list[Chunk]] = lambda model_id, query_vecs, k: _unwired("search_queries")
+    reask: Callable[[str, list[Chunk]], ReaskResult] = lambda q, chunks: ReaskResult([], "off")  # 되묻기(v4.1) 후보 낱말. 기본은 꺼짐
 
 
 def _unwired(name: str):
@@ -37,6 +39,38 @@ def _unwired(name: str):
 
 def _ms(since: float) -> int:
     return int((time.perf_counter() - since) * 1000)
+
+
+def suggest_terms(model_id: str, question: str, deps: Deps, settings: Settings, debug: bool = False) -> dict:
+    """되묻기 후보 요청(설계 5-2의 1): 넓게 찾은 조각에서 확인된 낱말만 돌려준다. 답은 만들지 않는다."""
+    if not settings.reask_model:  # 꺼짐: 질문·모델 검사도 임베딩도 하지 않는다
+        return {"terms": [], "reason": "off", "latency_ms": 0}
+    start = time.perf_counter()
+    model_id = validate_model_id(model_id, deps.supported_ids)
+    question = validate_question(question, settings.max_question_len)
+    question, _ = mask_pii(question)
+    tracer = get_tracer()
+    chunks, reask_ms = [], 0
+    with tracer.span("ask_terms", question_masked=question, model_id=model_id):
+        if guard_message(question, deps.brand(model_id)):
+            result = ReaskResult([], "blocked")
+        else:
+            with tracer.span("embed"):
+                query_vec = deps.embed_query(question)
+            with tracer.span("search"):
+                chunks = deps.search(model_id, query_vec, question, REASK_K)
+            result = ReaskResult([], "none")
+            if chunks:
+                t = time.perf_counter()
+                with tracer.span("reask", model=settings.reask_model) as span:
+                    result = deps.reask(question, chunks)
+                    span.update(reask_reason=result.reason, **result.usage)  # 낱말은 남기지 않는다
+                reask_ms = _ms(t)
+    body = {"terms": result.terms, "reason": result.reason, "latency_ms": _ms(start)}
+    if debug:
+        body |= {"dropped": result.dropped, "reask_ms": reask_ms, "input_tokens": result.usage.get("input_tokens", 0),
+                 "output_tokens": result.usage.get("output_tokens", 0), "retrieved_chunk_ids": [c.id for c in chunks]}
+    return body
 
 
 def answer_question(model_id: str, question: str, deps: Deps, settings: Settings, debug: bool = False,

@@ -29,7 +29,8 @@ def create_app() -> FastAPI:
         if not (s.supabase_url and s.supabase_anon_key):
             e = make_error("LOGIN_UNAVAILABLE")
             return JSONResponse(status_code=e.status, content={"error_code": e.code, "message": e.message})
-        return {"supabase_url": s.supabase_url, "supabase_anon_key": s.supabase_anon_key}
+        return ({"supabase_url": s.supabase_url, "supabase_anon_key": s.supabase_anon_key}
+                | ({"reask": True} if s.reask_model else {}))  # 되묻기(v4.1)가 켜졌는지만. 모델 이름은 보내지 않는다
 
     app.include_router(catalog_router)
     app.include_router(ask_router)
