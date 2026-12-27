@@ -31,9 +31,10 @@ METHODS = ["m0", "emb_large"]
 EXPECTED_BUNDLE = {"m0": None, "emb_large": "emb_large"}
 
 
-def post_ask(url: str, body: dict, *, secret: str | None, opener=urllib.request.urlopen, timeout: float = 60) -> dict:
+def post_ask(url: str, body: dict, *, secret: str | None, opener=urllib.request.urlopen, timeout: float = 60,
+             path: str = "/api/ask") -> dict:
     assert_not_production(url)
-    req = urllib.request.Request(url.rstrip("/") + "/api/ask?debug=true", data=json.dumps(body).encode("utf-8"),
+    req = urllib.request.Request(url.rstrip("/") + path + "?debug=true", data=json.dumps(body).encode("utf-8"),
                                  headers={"Content-Type": "application/json"} | bypass_headers(secret), method="POST")
     start = time.perf_counter()
     try:

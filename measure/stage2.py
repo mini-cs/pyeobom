@@ -170,8 +170,8 @@ BLIND_HEADER = """# 사람 판정지 ({label}, 방법 이름 가림)
 """
 
 
-def write_blind(result_csvs: Path | list[Path], notes: dict[str, str], label: str = "stage2") -> Path:
-    """결과 CSV 여러 개(회차)를 한 장으로 섞는다. 대응표의 run = 그 CSV 이름(v1.7 3단계)"""
+def write_blind(result_csvs: Path | list[Path], notes: dict[str, str], label: str = "stage2", out: Path | None = None) -> Path:
+    """결과 CSV 여러 개(회차)를 한 장으로 섞는다. 대응표의 run = 그 CSV 이름(v1.7 3단계). out이 없으면 measure/out에 쓴다"""
     import json
     import random
 
@@ -190,7 +190,7 @@ def write_blind(result_csvs: Path | list[Path], notes: dict[str, str], label: st
         if s["id"] in notes:
             lines.append(f"- 원문 확인(사실): {notes[s['id']]}")
         lines += [f"- **답 {a['no']}**: {a['text'].replace(chr(10), ' ')}  → 판정: " for a in s["answers"]] + [""]
-    out = ROOT / "measure" / "out"
+    out = out or ROOT / "measure" / "out"
     (out / f"{label}-blind-sheet.md").write_text("\n".join(lines), encoding="utf-8")
     (out / f"{label}-blind-key.json").write_text(json.dumps(key, ensure_ascii=False, indent=1), encoding="utf-8")  # 판정 후 공개
     return out / f"{label}-blind-sheet.md"
