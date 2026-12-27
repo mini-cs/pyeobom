@@ -295,6 +295,7 @@ done
 | 046 | 임베딩 large 깊게 측정(v2.2) 측정 전 결정 |
 | 047 | 임베딩 large 깊게 측정(v2.2) 결론: 반영 |
 | 048 | 되묻기(v4.1) 측정 전 결정 |
+| 049 | 되묻기(v4.1) 결론: 반영 |
 
 - 최종 설정을 한곳에서 보려면 015를 보면 됩니다. 임베딩은 그 뒤 047에서 `text-embedding-3-large`(1536차원)로 바뀌었습니다.
 - 2차 문서: `PRD.md`, `db.md`, 설계 `docs/superpowers/specs/2026-11-17-phase2-model-request-design.md`, 계획 `docs/superpowers/plans/2026-11-21-phase2-model-request-plan.md`
