@@ -1819,6 +1819,39 @@ def test_reask_loading_copy_keeps_not_found_visible(open_page):
     expect(page.locator(".reask .progress")).to_have_count(0)
 
 
+def box_look(page):
+    return page.locator(".reask").evaluate(
+        "(b) => { const s = getComputedStyle(b); return [s.backgroundColor, s.padding, s.borderRadius === '0px']; }")
+
+
+GRAY_BOX = ["rgb(242, 242, 242)", "16px", False]
+
+
+def test_reask_loading_has_no_box_until_terms_come(open_page):  # 사용자 결정 2026-12-27: 찾는 동안은 상자 없음, 아니에요 뒤는 상자
+    held = []
+    page, _ = open_missed(open_page, Reask(on=True, terms=lambda body, route: held.append(route)))
+    expect(page.locator(".reask")).to_have_text(LOADING_LINE)
+    assert box_look(page) == ["rgba(0, 0, 0, 0)", "0px", True]
+    edges = "(e) => { const r = e.getBoundingClientRect(); return [r.left, r.width]; }"
+    answer = page.locator(".turn .answer").evaluate(edges)
+    assert page.locator(".reask .progress").evaluate(edges) == answer == page.locator(".reask").evaluate(edges)
+    held[0].fulfill(json=terms_body(*WORDS))
+    expect(term_button(page, "제습으로")).to_be_visible()
+    assert box_look(page) == GRAY_BOX
+    page.get_by_role("button", name="아니에요").click()
+    expect(page.locator(".reask")).to_have_text(DISMISSED_LINE)
+    assert box_look(page) == GRAY_BOX
+
+
+def test_reask_loading_line_disappears_when_no_terms(open_page):
+    held = []
+    page, _ = open_missed(open_page, Reask(on=True, terms=lambda body, route: held.append(route)))
+    expect(page.locator(".reask")).to_have_text(LOADING_LINE)
+    held[0].fulfill(json=terms_body())
+    expect(page.locator(".reask")).to_have_count(0)
+    expect(page.get_by_text(LOADING_LINE)).to_have_count(0)
+
+
 @pytest.mark.parametrize("terms", [lambda b, r: (200, terms_body()), lambda b, r: (500, {"error_code": "SERVICE_UNAVAILABLE", "message": "가짜"}),
                                    lambda b, r: r.abort(), lambda b, r: (200, {"terms": "제습"})], ids=["empty", "500", "network", "shape"])
 def test_reask_empty_or_error_shows_nothing(open_page, terms):
@@ -1975,17 +2008,27 @@ def test_late_terms_dropped_after_new_question(open_page):
 
 
 def test_late_terms_dropped_in_other_chat(open_page):
+    # 옮겨 간 대화에 답이 하나 있어야, 늦은 후보를 버리지 않았을 때 그 답 아래에 상자가 그려져 드러난다
     held = []
-    page, _ = open_missed(open_page, Reask(on=True, terms=lambda b, route: held.append(route)))
+    page = open_page(ask=lambda b, _: miss(b) if b["question"] == "가짜 질문" else fake(b),
+                     reask=Reask(on=True, terms=lambda b, route: held.append(route)))
+    open_chat(page, "aircon-lg-sq06fa1wds")
+    send(page, "다른 대화 질문")
+    wait_turns(page, 1)
+    other = page.evaluate("location.hash")
+    open_chat(page, "washer-lg-fx25")
+    send(page, "가짜 질문")
     wait_until(page, lambda: held)
     before = stored(page)
-    open_chat(page, "aircon-lg-sq06fa1wds")
+    page.evaluate("(h) => { location.hash = h; }", other)
+    expect(page.locator(".turn .answer")).to_have_text("가짜 답입니다(테스트): 다른 대화 질문")
+    shown = page.locator("#thread").inner_html()
     with page.expect_response("**/api/ask/terms"):
         held[0].fulfill(json=terms_body(*WORDS))
     page.wait_for_timeout(100)
-    expect(page.locator(".turn")).to_have_count(0)
     expect(page.locator(".reask")).to_have_count(0)
-    assert stored(page) == before and page.locator("#chat-status").text_content() == ""
+    assert page.locator("#thread").inner_html() == shown
+    assert stored(page) == before and page.locator("#chat-status").text_content() != ASK_LINE
 
 
 def test_reopened_conversation_has_no_box(open_page):
