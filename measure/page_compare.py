@@ -35,8 +35,9 @@ REST = [("manual-samsung-ww90t", p) for p in range(1, 53) if ("manual-samsung-ww
 SECOND_PAGES = [("manual-samsung-ww90t", p) for p in (4, 6, 8, 18, 20, 22, 30, 31, 34, 36, 44, 48)]  # 시험 2
 TOOLS = ("luna-none", "luna-low", "kordoc", "tesseract")
 OPENAI_TOOLS = {"luna-none": ("none", "gpt-6-luna", "read_page_v1"), "luna-low": ("low", "gpt-6-luna", "read_page_v1"),
-                "terra-low": ("low", "gpt-6.1-terra", "read_page_v1"), "luna-low-v2": ("low", "gpt-6-luna", "read_page_v2")}
-GIVEN_TOOLS = ("claude-opus", "luna-low-v1")  # 부르지 않고 받은 글과 이미 읽은 글을 채점만 한다
+                "terra-low": ("low", "gpt-6.1-terra", "read_page_v1"), "luna-low-v2": ("low", "gpt-6-luna", "read_page_v2"),
+                "terra-low-strict": ("low", "gpt-6.1-terra", "read_page_v2"), "luna-low-strict": ("low", "gpt-6-luna", "read_page_v2")}
+GIVEN_TOOLS = ("claude-opus", "claude-opus-strict", "luna-low-v1")  # 부르지 않고 받은 글과 이미 읽은 글을 채점만 한다
 SECOND_TOOLS = ("luna-low-v1", "luna-low-v2", "llamaparse-default", "llamaparse-v2")  # 시험 2에만 쓴다
 SCRIPT_TOOLS = {"paddleocr-vl": "run_paddleocr_vl.py", "ovisocr3": "run_ovisocr3.py"}  # experiments/photo_read/, 도구마다 가상환경
 WW90T_PDF = "data/manuals/WW90T3000KW_WW90T3100KW_2026-04-09.pdf"  # 아직 documents.json에 없다
@@ -383,7 +384,7 @@ def _answers(second: bool) -> dict[tuple[str, int], str]:
 def _usage(tool: str) -> list[dict]:
     """쪽마다 시간과 비용. 받은 글에는 없어서 빈 목록이다."""
     pages, rows = pages_of(tool), {}
-    if tool == "claude-opus":
+    if tool in ("claude-opus", "claude-opus-strict"):
         return []
     for doc_id in dict.fromkeys(d for d, _ in pages):
         for line in (output_path(tool, doc_id, 1).parent / "usage.jsonl").read_text(encoding="utf-8").splitlines():

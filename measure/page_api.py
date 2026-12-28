@@ -18,10 +18,11 @@ import httpx
 
 from ingest.page_reader import prompt_text
 
-API_TOOLS = ("upstage-parse", "azure-layout", "llamaparse", "gemini-hydrogen", "llamaparse-default", "llamaparse-v2")
+API_TOOLS = ("upstage-parse", "azure-layout", "llamaparse", "gemini-hydrogen", "llamaparse-default", "llamaparse-v2",
+             "llamaparse-strict")
 KEYS = {"upstage-parse": ("UPSTAGE_API_KEY",), "azure-layout": ("AZURE_DOCINTEL_ENDPOINT", "AZURE_DOCINTEL_KEY"),
         "llamaparse": ("LLAMA_CLOUD_API_KEY",), "llamaparse-default": ("LLAMA_CLOUD_API_KEY",),
-        "llamaparse-v2": ("LLAMA_CLOUD_API_KEY",), "gemini-hydrogen": ("GEMINI_API_KEY",)}
+        "llamaparse-v2": ("LLAMA_CLOUD_API_KEY",), "llamaparse-strict": ("LLAMA_CLOUD_API_KEY",), "gemini-hydrogen": ("GEMINI_API_KEY",)}
 UPSTAGE_URL = "https://api.upstage.ai/v1/document-digitization"
 UPSTAGE_PAGE_USD = 0.005  # 2026-11-16 ~ 2027-02-16의 값, 부가세 별도
 LLAMA_URL = "https://api.cloud.llamaindex.ai/api/v2/parse"
@@ -163,6 +164,8 @@ def _azure(page: _Page, png: bytes, endpoint: str) -> ApiPage:
 
 
 def _llama_config(tool: str) -> dict:
+    if tool == "llamaparse-strict":
+        return LLAMA_CONFIG | {"agentic_options": {"custom_prompt": prompt_text("read_page_v2")}}
     if tool != "llamaparse-v2":
         return LLAMA_CONFIG
     data = LLAMA_PROMPT_PATH.read_bytes().replace(b"\r\n", b"\n")
