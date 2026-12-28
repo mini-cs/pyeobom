@@ -40,9 +40,9 @@ def test_check_flags_remaining_page_marker():
     assert clean["ok"] is True and clean["remaining_markers"] == []
 
 
-def test_existing_three_manuals_pass_check():
+def test_every_manual_passes_check():
     manuals = [d for d in load_documents() if d["doc_type"] == "manual"]
-    assert len(manuals) == 4   # 2차 FX21WNC 설명서도 check 통과(2026-11-27)
+    assert len(manuals) == 5   # 2차 FX21WNC(2026-11-27), 읽은 글로 검사하는 v4.2 WW90T(2026-12-28)
     missing = [d["id"] for d in manuals if not (ROOT / d["file"]).exists()]
     if missing:
         pytest.skip(f"로컬 PDF 없음: {missing}")

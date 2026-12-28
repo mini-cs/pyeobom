@@ -18,7 +18,7 @@ def test_models_file_has_required_fields():
 
 
 def test_models_count_in_scope():
-    assert 3 <= len(load_models()) <= 4
+    assert len(load_models()) == 5   # v4.2 1단계에서 WW90T3000KW를 더함
 
 
 def test_supported_ids_are_unique():
@@ -32,14 +32,15 @@ def test_api_models_hides_internal_fields():
                                    "official_url", "model_name_hint"} for m in body)
 
 
-def test_short_name_only_for_samsung_and_null_elsewhere():
-    # 2026-11-10 사용자 결정: 360px 위쪽 막대 한 줄을 위해 삼성만 "세탁건조기"를 뺀 짧은 이름
+def test_short_name_only_for_combo_and_null_elsewhere():
+    # 2026-11-10 사용자 결정: 360px 위쪽 막대 한 줄을 위해 삼성 콤보만 "세탁건조기"를 뺀 짧은 이름
     models = {m["id"]: m for m in load_models()}
     assert models["washer-samsung-wd90h25"]["short_name"] == "삼성 BESPOKE AI 콤보"
-    assert all("short_name" not in models[m] for m in ("washer-lg-fx25", "aircon-lg-sq06fa1wds", "washer-lg-fx21wnc"))
+    assert all("short_name" not in models[m] for m in ("washer-lg-fx25", "aircon-lg-sq06fa1wds", "washer-lg-fx21wnc",
+                                                       "washer-samsung-ww90t"))
     body = {m["id"]: m["short_name"] for m in TestClient(create_app()).get("/api/models").json()}
     assert body == {"washer-samsung-wd90h25": "삼성 BESPOKE AI 콤보", "washer-lg-fx25": None, "aircon-lg-sq06fa1wds": None,
-                    "washer-lg-fx21wnc": None}
+                    "washer-lg-fx21wnc": None, "washer-samsung-ww90t": None}
 
 
 def test_diagnostic_refs_point_to_manual_pages():
@@ -48,4 +49,5 @@ def test_diagnostic_refs_point_to_manual_pages():
     assert all(re.fullmatch(r"manual:\d+", r) for rs in refs.values() for r in rs)
     assert refs == {"washer-samsung-wd90h25": [], "washer-lg-fx25": ["manual:54"],
                     "aircon-lg-sq06fa1wds": ["manual:34", "manual:49"],
+                    "washer-samsung-ww90t": ["manual:47", "manual:48"],   # 점검문자 표 두 쪽(v4.2 1단계 계획 Task 6)
                     "washer-lg-fx21wnc": ["manual:50"]}   # 결정기록 019, FX21은 FX25와 같은 "고장 진단하기" 쪽(사용자 결정 2026-11-27)
