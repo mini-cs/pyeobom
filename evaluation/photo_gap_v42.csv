@@ -1,0 +1,11 @@
+id,model_id,question,expected_ref,type,expected_found,note
+pg01,washer-samsung-wd90h25,고장 접수하려는데 삼성 서비스센터 전화번호가 뭐예요?,manual:80,gap,true,
+pg02,washer-samsung-wd90h25,이 세탁기 무상 수리는 산 지 몇 년까지 돼요?,manual:79,gap,true,
+pg03,washer-samsung-wd90h25,모터가 고장 나면 몇 년까지 무료로 고쳐 줘요?,manual:79,gap,true,
+pg04,washer-samsung-wd90h25,산 지 일주일 됐는데 크게 고장 났어요. 교환이나 환불이 돼요?,manual:79,gap,true,
+pg05,washer-samsung-wd90h25,같은 고장이 자꾸 나요. 몇 번째 고장부터 교환받을 수 있어요?,manual:79,gap,true,
+pg06,washer-samsung-wd90h25,가게에서 영업용으로 쓰면 보증기간이 달라져요?,manual:79,gap,true,
+pg07,washer-samsung-wd90h25,고장 났을 때 갈아 끼울 부품은 몇 년 동안 구할 수 있어요?,manual:79,gap,true,
+pg08,washer-samsung-wd90h25,이 세탁기는 몇 년까지 안전하게 쓸 수 있어요?,manual:80,gap,true,
+pg09,washer-samsung-wd90h25,처음 설치했는데 세탁조에서 물이 조금 나와요. 고장이에요?,manual:80,gap,true,
+pg10,aircon-lg-sq06fa1wds,산 지 10년 된 에어컨인데 계속 써도 괜찮아요?,manual:1,gap,true,
