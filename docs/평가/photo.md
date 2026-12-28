@@ -46,7 +46,7 @@
 
 | 무엇 | 예상(달러) | 실제(달러) |
 |---|---|---|
-| Upstage Document Parse 비교 12쪽 + 확인용 1쪽(후불) | 0.143까지(13쪽 × 0.01 + 부가세 10%) | |
+| Upstage Document Parse 비교 12쪽 + 확인용 1쪽(후불) | 0.143까지(13쪽 × 0.01 + 부가세 10%) | 0(확인용 1쪽에서 HTTP 403이 나 읽힌 쪽이 없음. 청구 화면은 보지 않음) |
 
 ## 비교 전에 정한 것
 
@@ -212,3 +212,42 @@
 - **값:** Upstage standard는 쪽당 0.01달러이고 2026-11-16 ~ 2027-02-16은 0.005달러로 적혀 있다(부가세 10% 별도, https://www.upstage.ai/ko/pricing/api). LlamaParse agentic은 쪽당 10크레딧이다(월 10,000크레딧까지 무료). Azure F0은 월 500쪽까지 무료다.
 - **쓰는 곳:** 측정뿐이다((257)). 키는 로컬 `.env`에만 두고 Vercel에 넣지 않는다.
 - **변환 규칙의 한계**(도구를 부르기 전, 코드 검토에서 찾음): `markdown_to_plain`은 HTML 주석과 그림 표시(`![…](…)`)를 지운다. Azure는 머리글 · 바닥글 · 쪽 번호로 본 글을 주석(`<!-- PageHeader="…" -->` 등) 안에 넣으므로([공식 문서](https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/concept/markdown-elements?view=doc-intel-4.0.0)), 정답 글에 있는 말을 그렇게 보면 맞게 읽었어도 틀림으로 센다. 규칙은 앞과 같게 두기로 했으므로 바꾸지 않고, 잰 뒤 바꾸기 전 글(`compare/raw/`)에서 그런 값이 몇 개인지 세어 적는다.
+  - (이어 적음) Azure의 비교 12쪽에 그런 주석은 26개였다. 주석 안의 글을 살려 다시 세어도 숫자 · 코드 · 단위 맞음은 167/178로 같고, 고칠 글자 수만 17에서 16이 된다. LlamaParse에는 주석이 없었다. 두 도구 모두 `$`와 그림 표시는 0개였다. 아래 표는 정한 규칙 그대로 센 값이다.
+- **뺀 도구(이어 적음):** Upstage Document Parse는 확인용 1쪽에서 HTTP 403이 나 뺐다(빼는 조건의 인증 · 결제 오류). 공식 문서([오류 코드](https://console.upstage.ai/docs/resources/error-codes))는 문서 읽기 요청의 403을 크레딧이 모자라 키가 멈춘 것으로 적지만, 이 계정에서의 원인은 확인하지 못했다. 재지 않았으므로 정확도에 대해서는 아무 말도 적지 않는다.
+- **크레딧(이어 적음):** LlamaParse는 확인용 1쪽과 비교 12쪽에 쪽마다 10크레딧, 모두 130크레딧을 썼다.
+
+## 더한 PDF 도구 비교 결과(키가 필요한 것)
+
+| 도구 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 | 숫자 · 단위 | 코드 · 모델명 | 정답에 없는 줄 후보 | 쪽당 시간(ms) | 쪽당 비용(달러) |
+|---|---|---|---|---|---|---|---|
+| azure-layout | 0.0021 | 167/178 (93.8%) | 163/169 | 4/9 | 1 | 10507 | 0.0000000 |
+| llamaparse | 0.0078 | 175/178 (98.3%) | 169/169 | 6/9 | 53 | 6568 | 0.0000000 |
+
+쪽마다 값:
+
+| 도구 | 문서 | 쪽 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 |
+|---|---|---|---|---|
+| azure-layout | manual-samsung-ww90t | 5 | 0.0000 | 0/0 |
+| azure-layout | manual-samsung-ww90t | 12 | 0.0000 | 13/13 |
+| azure-layout | manual-samsung-ww90t | 14 | 0.0000 | 0/0 |
+| azure-layout | manual-samsung-ww90t | 23 | 0.0050 | 17/22 |
+| azure-layout | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| azure-layout | manual-samsung-ww90t | 35 | 0.0085 | 19/20 |
+| azure-layout | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| azure-layout | manual-samsung-ww90t | 46 | 0.0013 | 4/5 |
+| azure-layout | manual-samsung-ww90t | 47 | 0.0127 | 6/10 |
+| azure-layout | manual-samsung-ww90t | 49 | 0.0100 | 30/30 |
+| azure-layout | manual-samsung-ww90t | 51 | 0.0000 | 22/22 |
+| azure-layout | manual-samsung-wd90h25 | 79 | 0.0000 | 42/42 |
+| llamaparse | manual-samsung-ww90t | 5 | 0.0062 | 0/0 |
+| llamaparse | manual-samsung-ww90t | 12 | 0.0152 | 13/13 |
+| llamaparse | manual-samsung-ww90t | 14 | 0.0219 | 0/0 |
+| llamaparse | manual-samsung-ww90t | 23 | 0.0050 | 21/22 |
+| llamaparse | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| llamaparse | manual-samsung-ww90t | 35 | 0.0085 | 20/20 |
+| llamaparse | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| llamaparse | manual-samsung-ww90t | 46 | 0.0081 | 5/5 |
+| llamaparse | manual-samsung-ww90t | 47 | 0.0042 | 8/10 |
+| llamaparse | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| llamaparse | manual-samsung-ww90t | 51 | 0.0007 | 22/22 |
+| llamaparse | manual-samsung-wd90h25 | 79 | 0.0140 | 42/42 |
