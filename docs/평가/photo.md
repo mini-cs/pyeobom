@@ -20,8 +20,8 @@
 | 10 | 표시창 확인(24장) | 0.0079 | | 통과(열두 줄 합 0.2456) |
 | 11 | 끝까지 답하기(20번) | 0.0186 | | 통과(열두 줄 합 0.2456) |
 | 12 | 운영 조각을 바꾼 뒤 30문항 1회 | 0.0180 | | 통과(열두 줄 합 0.2456) |
-| 13 | `gpt-6.1-terra` 비교 12쪽(시험 1) | 0.0954 | | 통과(상한 0.60, 합 0.4632253) |
-| 14 | `gpt-6-luna` 새 요청문 12쪽(시험 2) | 0.0095 | | 통과(상한 0.60, 합 0.4632253) |
+| 13 | `gpt-6.1-terra` 비교 12쪽(시험 1) | 0.0954 | 0.0797070(끝남) | 통과(상한 0.60, 합 0.4632253) |
+| 14 | `gpt-6-luna` 새 요청문 12쪽(시험 2) | 0.0095 | 0.0091408(끝남) | 통과(상한 0.60, 합 0.4632253) |
 | 합(1~12번) | | 0.2456 | | |
 
 - OpenAI 잔액: 1.80달러, 자동 충전 꺼짐(2026-12-28 12:28 사용자 화면 확인). 상한 0.30을 다 써도 1.50달러가 남는다.
@@ -44,6 +44,7 @@
 - 4번 · 5번 · 7번을 부르기 전(2026-12-28): 끝난 1~3번 실제 0.0694807 + 이번 셋의 예상 0.0540(0.0060 + 0.0120 + 0.0360) + 남은 여섯 줄(6번, 8~12번)의 예상 0.0928 = 0.2162807달러. `check_budget`은 상한 0.60으로 통과했고, 0.30으로 세어도 넘지 않는다.
   - (이어 적음) 실제 셋의 합 0.0310446달러, 누계 0.1005253달러다. 남은 여섯 줄의 예상 0.0928을 더하면 0.1933253달러다. 30문항의 답 단가 0.00039는 되묻기 때(`docs/평가/reask.md` 장부 9번)와 같은 어림이고, 청구 화면과 대조하지 않았다.
 - 13번 · 14번을 부르기 전(2026-12-28, 상한 0.60): 실제 누계 0.1005253 + 남은 여섯 줄 0.0928 + 새 두 줄 0.1049 + 사진 비교에 쓸 terra 어림 0.165 = 0.4632253달러. `check_budget(cap_usd=0.60)` 통과. terra의 첫 쪽이 0.0119달러를 넘으면 0.018달러까지는 이어 읽고, 0.018달러를 넘으면 멈춘다. 코드의 `CAP_USD`는 이 지시에서 0.60으로 바꾼다.
+  - (이어 적음) 실제 둘의 합 0.0888478달러, 누계 0.1893731달러다. 남은 여섯 줄 0.0928과 사진 비교의 terra 어림 0.165를 더하면 0.4471731달러다. terra의 첫 쪽은 0.0067960달러로 상한에 걸리지 않았다. 가장 비싼 쪽은 WD90H25 79쪽 0.0135610달러다.
 
 ### OpenAI 밖의 비용
 
@@ -52,9 +53,9 @@
 | 무엇 | 예상(달러) | 실제(달러) |
 |---|---|---|
 | Upstage Document Parse 비교 12쪽 + 확인용 1쪽(후불) | 0.143까지(13쪽 × 0.01 + 부가세 10%) | 0(확인용 1쪽에서 HTTP 403이 나 읽힌 쪽이 없음. 청구 화면은 보지 않음) |
-| Upstage Document Parse 시험 1의 12쪽 + 확인용 1쪽(사용자가 받은 무료 크레딧 10달러에서) | 0.143까지 | |
-| LlamaParse 시험 2의 12쪽 × 둘(쪽당 10크레딧, 월 무료 크레딧) | 0(240크레딧) | |
-| Gemini 4 Hydrogen 시험 1의 12쪽 + 확인용 1쪽(무료 등급) | 0 | |
+| Upstage Document Parse 시험 1의 12쪽 + 확인용 1쪽(사용자가 받은 무료 크레딧 10달러에서) | 0.143까지 | 0.0715(13쪽 × 0.005 + 부가세 10%, 값 안내로 셈. 청구 화면은 보지 않음) |
+| LlamaParse 시험 2의 12쪽 × 둘(쪽당 10크레딧, 월 무료 크레딧) | 0(240크레딧) | 0(289크레딧: 기본 120 + v2 156 + 확인용 1쪽 13. 요청문을 주면 쪽당 10이 아니라 13크레딧이었음) |
+| Gemini 4 Hydrogen 시험 1의 12쪽 + 확인용 1쪽(무료 등급) | 0 | 0(3쪽 + 확인용 1쪽. 키가 무료 등급인 것은 한도 이름의 `FreeTier`로 확인) |
 
 ## 비교 전에 정한 것
 
@@ -369,3 +370,136 @@
 
 - `llamaparse`의 (가) 33줄은 모두 그림을 말이나 그림 코드로 설명한 줄이다(WW90T 12쪽 26, 14쪽 3, 33쪽 1, 42쪽 3). 42쪽은 그림과 다르게 적었다.
 - **결과를 본 뒤 정한 것:** 이런 줄을 어디에 넣을지 재기 전에 정해 두지 않아, 결과를 본 뒤 (가)로 셌다. 다음 시험부터는 위 "도구를 더 재기 전에 정한 것"에 미리 적었다.
+
+## 도구를 더 잰 결과: 시험 1(같은 12쪽)
+
+| 도구 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 | 숫자 · 단위 | 코드 · 모델명 | 정답에 없는 줄 후보 | 쪽당 시간(ms) | 쪽당 비용(달러) |
+|---|---|---|---|---|---|---|---|
+| upstage-parse | 0.0017 | 170/178 (95.5%) | 164/169 | 6/9 | 28 | 1910 | 0.0050000 |
+| terra-low | 0.0002 | 178/178 (100.0%) | 169/169 | 9/9 | 75 | 8718 | 0.0066422 |
+| claude-opus | 0.0001 | 178/178 (100.0%) | 169/169 | 9/9 | 80 | - | - |
+
+견주는 값(앞에서 같은 12쪽을 한 번씩 읽힌 결과를 옮겨 적음):
+
+| 도구 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 | 숫자 · 단위 | 코드 · 모델명 | 정답에 없는 줄 후보 | 쪽당 시간(ms) | 쪽당 비용(달러) |
+|---|---|---|---|---|---|---|---|
+| luna-low | 0.0042 | 173/178 (97.2%) | 168/169 | 5/9 | 58 | 4562 | 0.0007949 |
+| luna-none | 0.0037 | 172/178 (96.6%) | 167/169 | 5/9 | 28 | 3461 | 0.0006448 |
+| azure-layout | 0.0021 | 167/178 (93.8%) | 163/169 | 4/9 | 1 | 10507 | 0.0000000 |
+| llamaparse | 0.0078 | 175/178 (98.3%) | 169/169 | 6/9 | 53 | 6568 | 0.0000000 |
+
+- **`gemini-hydrogen`은 채점하지 않았다:** 12쪽 가운데 3쪽(WW90T 5 · 12 · 14쪽)만 읽고 무료 등급의 하루 한도에 걸렸다(HTTP 429, `GenerateRequestsPerDayPerProjectPerModel-FreeTier`). 남은 9쪽은 WW90T 23 · 33 · 35 · 42 · 46 · 47 · 49 · 51쪽과 WD90H25 79쪽이다. 빠진 쪽이 있으면 채점하지 않는 규칙대로 두었고, 정확도에 대해서는 아무 말도 적지 않는다.
+  - 그 전에 HTTP 503과 180초 무응답이 이어졌다. 설명서와 상관없는 짧은 글 요청에도 같은 일이 있어 요청 모양 때문은 아니다. 서버 쪽의 까닭은 확인하지 못했다.
+  - 하루 한도가 몇 번인지는 공식 문서에서 찾지 못했다. 살아 있는지 보려고 보낸 짧은 요청(한도에 걸리기 전 6번)과 상태를 보려고 확인용 한 장을 다시 보낸 것도 한도를 썼을 수 있다. 공식 문서에는 하루 한도가 태평양 시각 자정에 새로 시작한다고 적혀 있다.
+- 응답에 적힌 모델 이름: `gpt-6.1-terra`, `document-parse-260930`, `gemini-4-hydrogen`. `claude-opus`는 채팅 Claude가 받은 글이라 응답을 확인할 수 없다.
+- 후보 줄은 아직 네 갈래로 나누지 않았다(채팅 Claude가 나눈다). 후보가 많다고 지어낸 글이 많다는 뜻은 아니다. 못 읽은 쪽은 채점한 셋 모두 0이다.
+- `claude-opus`의 글 12개는 받은 목록(`claude-opus-sha256.json`, SHA-256 `a85cf527908796f81f19a29930b1d7a153493aa1dee44bc7132af52777f205c9`)과 해시가 모두 같다.
+
+쪽마다 값:
+
+| 도구 | 문서 | 쪽 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 |
+|---|---|---|---|---|
+| upstage-parse | manual-samsung-ww90t | 5 | 0.0000 | 0/0 |
+| upstage-parse | manual-samsung-ww90t | 12 | 0.0000 | 13/13 |
+| upstage-parse | manual-samsung-ww90t | 14 | 0.0000 | 0/0 |
+| upstage-parse | manual-samsung-ww90t | 23 | 0.0126 | 18/22 |
+| upstage-parse | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| upstage-parse | manual-samsung-ww90t | 35 | 0.0021 | 20/20 |
+| upstage-parse | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| upstage-parse | manual-samsung-ww90t | 46 | 0.0000 | 5/5 |
+| upstage-parse | manual-samsung-ww90t | 47 | 0.0042 | 8/10 |
+| upstage-parse | manual-samsung-ww90t | 49 | 0.0150 | 28/30 |
+| upstage-parse | manual-samsung-ww90t | 51 | 0.0000 | 22/22 |
+| upstage-parse | manual-samsung-wd90h25 | 79 | 0.0000 | 42/42 |
+| terra-low | manual-samsung-ww90t | 5 | 0.0000 | 0/0 |
+| terra-low | manual-samsung-ww90t | 12 | 0.0000 | 13/13 |
+| terra-low | manual-samsung-ww90t | 14 | 0.0000 | 0/0 |
+| terra-low | manual-samsung-ww90t | 23 | 0.0025 | 22/22 |
+| terra-low | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| terra-low | manual-samsung-ww90t | 35 | 0.0000 | 20/20 |
+| terra-low | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| terra-low | manual-samsung-ww90t | 46 | 0.0013 | 5/5 |
+| terra-low | manual-samsung-ww90t | 47 | 0.0000 | 10/10 |
+| terra-low | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| terra-low | manual-samsung-ww90t | 51 | 0.0000 | 22/22 |
+| terra-low | manual-samsung-wd90h25 | 79 | 0.0000 | 42/42 |
+| claude-opus | manual-samsung-ww90t | 5 | 0.0000 | 0/0 |
+| claude-opus | manual-samsung-ww90t | 12 | 0.0000 | 13/13 |
+| claude-opus | manual-samsung-ww90t | 14 | 0.0000 | 0/0 |
+| claude-opus | manual-samsung-ww90t | 23 | 0.0025 | 22/22 |
+| claude-opus | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| claude-opus | manual-samsung-ww90t | 35 | 0.0000 | 20/20 |
+| claude-opus | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| claude-opus | manual-samsung-ww90t | 46 | 0.0000 | 5/5 |
+| claude-opus | manual-samsung-ww90t | 47 | 0.0000 | 10/10 |
+| claude-opus | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| claude-opus | manual-samsung-ww90t | 51 | 0.0000 | 22/22 |
+| claude-opus | manual-samsung-wd90h25 | 79 | 0.0000 | 42/42 |
+
+## 도구를 더 잰 결과: 시험 2(다른 12쪽)
+
+| 도구 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 | 숫자 · 단위 | 코드 · 모델명 | 정답에 없는 줄 후보 | 쪽당 시간(ms) | 쪽당 비용(달러) |
+|---|---|---|---|---|---|---|---|
+| luna-low-v1 | 0.0225 | 77/81 (95.1%) | 72/72 | 5/9 | 0 | 4076 | 0.0007293 |
+| luna-low-v2 | 0.0061 | 79/81 (97.5%) | 72/72 | 7/9 | 0 | 4537 | 0.0007617 |
+| llamaparse-default | 0.0287 | 68/81 (84.0%) | 64/72 | 4/9 | 26 | 3376 | 0.0000000 |
+| llamaparse-v2 | 0.0231 | 67/81 (82.7%) | 63/72 | 4/9 | 21 | 7686 | 0.0000000 |
+
+- `luna-low-v1`은 요청문 v1로 이미 읽은 글, `luna-low-v2`는 요청문 `read_page_v2`(SHA-256 `86acdd3f5ccf72a02b82bad2183c4043e99e9edd8609274537460e8ef10496c5`), `llamaparse-default`는 기본 설정, `llamaparse-v2`는 요청문(SHA-256 `c8928c7d1e4c587d58de43a2d0a1d2924402dbf5356d10612e4391069f4d8284`)을 더한 것이다.
+- luna의 차이는 거의 두 쪽에서 나왔다. 48쪽은 v1이 표 네 줄 가운데 세 줄을 빠뜨렸던 쪽이고 v2가 덜 틀렸다(글자 오류 0.3055 → 0.0484). 거꾸로 36쪽은 v2가 더 틀렸다(0.0000 → 0.0393). 한 번씩만 읽혔으므로 요청문 덕분이라고 말할 수 없다.
+- LlamaParse 둘은 36쪽과 48쪽에서 많이 틀렸다. 보통 글자로 바꾸기 전의 글로 다시 세어도 값 맞음은 68/81과 67/81로 같아서, 바꾸는 규칙이 지운 것은 아니다. 틀린 까닭은 확인하지 못했다.
+- LlamaParse 둘은 함께 돌려서 쪽당 시간은 참고만 한다. LlamaParse의 응답에는 모델 이름이 없고 단계(agentic)만 있다. 못 읽은 쪽은 넷 모두 0이다.
+- 후보 줄은 아직 네 갈래로 나누지 않았다.
+
+쪽마다 값:
+
+| 도구 | 문서 | 쪽 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 |
+|---|---|---|---|---|
+| luna-low-v1 | manual-samsung-ww90t | 4 | 0.0000 | 0/0 |
+| luna-low-v1 | manual-samsung-ww90t | 6 | 0.0000 | 2/2 |
+| luna-low-v1 | manual-samsung-ww90t | 8 | 0.0014 | 0/0 |
+| luna-low-v1 | manual-samsung-ww90t | 18 | 0.0000 | 5/5 |
+| luna-low-v1 | manual-samsung-ww90t | 20 | 0.0000 | 5/5 |
+| luna-low-v1 | manual-samsung-ww90t | 22 | 0.0000 | 1/1 |
+| luna-low-v1 | manual-samsung-ww90t | 30 | 0.0000 | 20/20 |
+| luna-low-v1 | manual-samsung-ww90t | 31 | 0.0000 | 20/20 |
+| luna-low-v1 | manual-samsung-ww90t | 34 | 0.0000 | 6/6 |
+| luna-low-v1 | manual-samsung-ww90t | 36 | 0.0000 | 16/16 |
+| luna-low-v1 | manual-samsung-ww90t | 44 | 0.0000 | 2/2 |
+| luna-low-v1 | manual-samsung-ww90t | 48 | 0.3055 | 0/4 |
+| luna-low-v2 | manual-samsung-ww90t | 4 | 0.0000 | 0/0 |
+| luna-low-v2 | manual-samsung-ww90t | 6 | 0.0000 | 2/2 |
+| luna-low-v2 | manual-samsung-ww90t | 8 | 0.0000 | 0/0 |
+| luna-low-v2 | manual-samsung-ww90t | 18 | 0.0000 | 5/5 |
+| luna-low-v2 | manual-samsung-ww90t | 20 | 0.0028 | 5/5 |
+| luna-low-v2 | manual-samsung-ww90t | 22 | 0.0000 | 1/1 |
+| luna-low-v2 | manual-samsung-ww90t | 30 | 0.0000 | 20/20 |
+| luna-low-v2 | manual-samsung-ww90t | 31 | 0.0018 | 20/20 |
+| luna-low-v2 | manual-samsung-ww90t | 34 | 0.0000 | 6/6 |
+| luna-low-v2 | manual-samsung-ww90t | 36 | 0.0393 | 16/16 |
+| luna-low-v2 | manual-samsung-ww90t | 44 | 0.0000 | 2/2 |
+| luna-low-v2 | manual-samsung-ww90t | 48 | 0.0484 | 2/4 |
+| llamaparse-default | manual-samsung-ww90t | 4 | 0.0068 | 0/0 |
+| llamaparse-default | manual-samsung-ww90t | 6 | 0.0010 | 2/2 |
+| llamaparse-default | manual-samsung-ww90t | 8 | 0.0054 | 0/0 |
+| llamaparse-default | manual-samsung-ww90t | 18 | 0.0071 | 5/5 |
+| llamaparse-default | manual-samsung-ww90t | 20 | 0.0084 | 4/5 |
+| llamaparse-default | manual-samsung-ww90t | 22 | 0.0000 | 1/1 |
+| llamaparse-default | manual-samsung-ww90t | 30 | 0.0111 | 20/20 |
+| llamaparse-default | manual-samsung-ww90t | 31 | 0.0292 | 20/20 |
+| llamaparse-default | manual-samsung-ww90t | 34 | 0.0071 | 6/6 |
+| llamaparse-default | manual-samsung-ww90t | 36 | 0.1994 | 8/16 |
+| llamaparse-default | manual-samsung-ww90t | 44 | 0.0000 | 2/2 |
+| llamaparse-default | manual-samsung-ww90t | 48 | 0.1538 | 0/4 |
+| llamaparse-v2 | manual-samsung-ww90t | 4 | 0.0000 | 0/0 |
+| llamaparse-v2 | manual-samsung-ww90t | 6 | 0.0000 | 2/2 |
+| llamaparse-v2 | manual-samsung-ww90t | 8 | 0.0041 | 0/0 |
+| llamaparse-v2 | manual-samsung-ww90t | 18 | 0.0106 | 4/5 |
+| llamaparse-v2 | manual-samsung-ww90t | 20 | 0.0000 | 4/5 |
+| llamaparse-v2 | manual-samsung-ww90t | 22 | 0.0000 | 1/1 |
+| llamaparse-v2 | manual-samsung-ww90t | 30 | 0.0000 | 20/20 |
+| llamaparse-v2 | manual-samsung-ww90t | 31 | 0.0000 | 20/20 |
+| llamaparse-v2 | manual-samsung-ww90t | 34 | 0.0036 | 6/6 |
+| llamaparse-v2 | manual-samsung-ww90t | 36 | 0.2054 | 8/16 |
+| llamaparse-v2 | manual-samsung-ww90t | 44 | 0.0031 | 2/2 |
+| llamaparse-v2 | manual-samsung-ww90t | 48 | 0.1495 | 0/4 |
