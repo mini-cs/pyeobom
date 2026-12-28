@@ -2,6 +2,7 @@
 
 읽은 글은 설명서 본문이라 git 밖에만 쓰고, 화면에는 쪽 번호와 숫자만 낸다.
 AI를 부른다: 리포트 docs/평가/photo.md의 장부에 줄을 적고 앞 줄들과 더해 check_budget을 통과한 뒤 실행한다.
+고르지 않으면 gpt-6.1-terra와 read_page_v2로 읽는다(결정기록 051).
 CLI: python -m ingest.page_reader --doc-id <id> --pdf <자리> --pages 1-52 --effort <none|low> --estimate-usd <예상>
      [--page-limit-usd <사용자가 승인한 쪽당 상한>] [--out <폴더>] [--model <모델>] [--prompt <요청문>]
 """
@@ -20,18 +21,19 @@ import pypdfium2 as pdfium
 from ingest.read_pages import page_path
 from measure.budget import check_budget
 
-MODEL = "gpt-6-luna"
+MODEL = "gpt-6.1-terra"
 LONG_SIDE = 1856
 MAX_OUTPUT_TOKENS = 6000  # 추론 토큰 포함
 TIMEOUT_SECONDS = 180
-PROMPT = "read_page_v1"
+PROMPT = "read_page_v2"
 PROMPT_DIR = Path(__file__).parent / "prompts"
-PROMPTS = {PROMPT: "3105594048734ac857cb03aeab253a154e00300950a59e934cc32d0828f506c5",  # SHA-256(LF)
+PROMPTS = {"read_page_v1": "3105594048734ac857cb03aeab253a154e00300950a59e934cc32d0828f506c5",  # SHA-256(LF)
            "read_page_v2": "86acdd3f5ccf72a02b82bad2183c4043e99e9edd8609274537460e8ef10496c5"}
-PRICE_IN, PRICE_OUT = 0.10, 0.50  # 100만 토큰당 달러(measure/stage2.py와 같은 단가)
-MODELS = {MODEL: (PRICE_IN, PRICE_OUT), "gpt-6.1-terra": (1.00, 5.00)}
-PAGE_ESTIMATE_USD = 0.00105  # 쪽당 어림(설계 7절)
-PAGE_LIMIT_USD = PAGE_ESTIMATE_USD * 1.5  # 첫 쪽이 이 값을 넘으면 멈춘다
+PRICE_IN, PRICE_OUT = 0.10, 0.50  # luna, 100만 토큰당 달러(measure/stage2.py와 같은 단가)
+MODELS = {"gpt-6-luna": (PRICE_IN, PRICE_OUT), "gpt-6.1-terra": (1.00, 5.00)}
+# 첫 쪽이 이 값을 넘으면 멈춘다. luna는 쪽당 어림(설계 7절) × 1.5, terra는 시험 1에서 쓴 값
+PAGE_LIMITS = {"gpt-6-luna": 0.00105 * 1.5, "gpt-6.1-terra": 0.0119}
+BY_MODEL = 0  # 상한 자리에 두면 그 모델의 기본 상한을 쓴다
 CAP_USD = 0.60  # 2주차 장부 상한(사용자 결정 (280))
 
 
@@ -41,7 +43,7 @@ class PageRead:
     input_tokens: int
     output_tokens: int
     ms: int
-    model: str = MODEL
+    model: str
     answered_by: str | None = None  # 응답에 적힌 모델 이름
 
     @property
@@ -115,14 +117,16 @@ def read_page(png: bytes, *, effort: str, client, model: str = MODEL, prompt: st
 
 
 def read_to_files(pdf_path: str, pages: list[int], out: Path, *, effort: str, client,
-                  page_limit_usd: float | None = PAGE_LIMIT_USD, model: str = MODEL, prompt: str = PROMPT,
+                  page_limit_usd: float | None = BY_MODEL, model: str = MODEL, prompt: str = PROMPT,
                   keep_unread: bool = False) -> bool:
     """쪽마다 <쪽 세 자리>.txt와 usage.jsonl 한 줄을 쓴다. 이미 파일이 있는 쪽은 부르지도 덮어쓰지도 않는다.
-    처음 부른 쪽의 비용이 page_limit_usd를 넘으면 멈춘다(None이면 보지 않는다). 한 쪽이라도 불렀으면 True.
+    처음 부른 쪽의 비용이 page_limit_usd를 넘으면 멈춘다(BY_MODEL이면 그 모델의 기본 상한, None이면 보지 않는다). 한 쪽이라도 불렀으면 True.
     못 읽은 쪽(UnreadPage)에서는 멈춘다. keep_unread면(도구 비교) 빈 파일을 남기고 이어 가서 다시 부르지 않는다."""
     outside = sorted(set(pages) - set(range(1, _page_count(pdf_path) + 1)))
     if outside:
         raise ValueError(f"PDF에 없는 쪽: {', '.join(map(str, outside))}쪽")
+    if page_limit_usd == BY_MODEL:
+        page_limit_usd = PAGE_LIMITS[model]
     out.mkdir(parents=True, exist_ok=True)
     first = True
     for page in pages:
@@ -162,8 +166,8 @@ def page_limit(text: str) -> float:
     return value
 
 
-def add_page_limit(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--page-limit-usd", type=page_limit, default=PAGE_LIMIT_USD,
+def add_page_limit(parser: argparse.ArgumentParser, default: float = BY_MODEL) -> None:
+    parser.add_argument("--page-limit-usd", type=page_limit, default=default,
                         help="첫 쪽 비용이 이 값을 넘으면 멈춘다. 사용자가 승인한 값만 넣는다")
 
 

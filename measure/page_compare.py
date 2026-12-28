@@ -25,7 +25,7 @@ import httpx
 from ingest import read_pages
 from ingest.__main__ import load_env
 from ingest.load import ROOT, load_documents
-from ingest.page_reader import add_page_limit, checked_client, read_to_files, render_page
+from ingest.page_reader import PAGE_LIMITS, add_page_limit, checked_client, read_to_files, render_page
 from ingest.plaintext import markdown_to_plain
 from measure.page_api import API_TOOLS, DAY_LIMIT, PageApiError, read_page_markdown
 
@@ -453,7 +453,7 @@ def main(argv: list[str] | None = None) -> None:
     r = sub.add_parser("run")
     r.add_argument("tool", choices=tuple(dict.fromkeys((*TOOLS, *OPENAI_TOOLS, *SCRIPT_TOOLS, *API_TOOLS))))
     r.add_argument("--estimate-usd", type=float, help="장부에 적은 예상 비용(OpenAI 도구에만)")
-    add_page_limit(r)
+    add_page_limit(r, PAGE_LIMITS["gpt-6-luna"])  # 잰 때의 기본 상한. terra는 --page-limit-usd로 올려 쟀다
     sub.add_parser("rest").add_argument("tool", choices=tuple(SCRIPT_TOOLS))
     sub.add_parser("smoke").add_argument("tool", choices=API_TOOLS)
     s = sub.add_parser("score")
