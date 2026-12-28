@@ -252,8 +252,8 @@ def luna(places, monkeypatch):
         state.calls.append(key)
         state.chosen = (effort, model, prompt)
         if key in state.unread:
-            raise page_reader.UnreadPage("끝까지 오지 않음", page_reader.PageRead("반쪽", 5000, 0, 1))
-        return page_reader.PageRead("글", round(state.cost.get(key, 0.0018) * 10_000_000), 0, 1)
+            raise page_reader.UnreadPage("끝까지 오지 않음", page_reader.PageRead("반쪽", 5000, 0, 1, "gpt-6-luna"))
+        return page_reader.PageRead("글", round(state.cost.get(key, 0.0018) * 10_000_000), 0, 1, "gpt-6-luna")  # 비용은 늘 luna 단가로 센다
     monkeypatch.setattr(page_reader, "read_page", read)
     return state
 
@@ -267,6 +267,19 @@ def test_luna_goes_on_after_approved_page_limit(luna):
     with pytest.raises(SystemExit, match="이미"):  # 모두 있으면 멈춘다
         pc.main(["run", "luna-none", "--estimate-usd", "0.01", "--page-limit-usd", "0.002"])
     assert len(luna.calls) == 4
+
+
+@pytest.mark.parametrize("tool", list(pc.OPENAI_TOOLS))
+def test_page_reader_defaults_do_not_change_compared_tools(luna, monkeypatch, tool):
+    """쪽 읽는 도구의 기본값(결정 (290))이 바뀌어도 비교 도구는 잰 때와 같은 모델 · 요청문 · 첫 쪽 상한으로 읽는다."""
+    monkeypatch.setattr(pc, "SECOND_PAGES", [("manual-x", 1), ("manual-x", 2)])
+    seen = []
+    monkeypatch.setattr(pc, "read_to_files", lambda *a, **kw: seen.append(kw) or True)
+    pc.main(["run", tool, "--estimate-usd", "0.01"])
+    pc.main(["run", tool, "--estimate-usd", "0.01", "--page-limit-usd", "0.0119"])
+    assert {(kw["effort"], kw["model"], kw["prompt"]) for kw in seen} == {pc.OPENAI_TOOLS[tool]}
+    first = [kw["page_limit_usd"] for kw in seen if kw["page_limit_usd"] is not None]
+    assert first == [pytest.approx(0.001575), 0.0119]
 
 
 def test_only_first_page_of_a_run_is_checked(luna):

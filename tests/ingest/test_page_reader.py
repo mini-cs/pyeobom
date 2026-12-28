@@ -55,10 +55,10 @@ def test_request_shape():
     result = read_page(b"png-bytes", effort="low", client=client)
     assert (result.text, result.input_tokens, result.output_tokens) == ("읽은 글", 1000, 200) and result.ms >= 0
     [sent] = calls
-    assert sent["model"] == "gpt-6-luna" and sent["store"] is False and sent["reasoning"] == {"effort": "low"}
+    assert sent["model"] == "gpt-6.1-terra" and sent["store"] is False and sent["reasoning"] == {"effort": "low"}
     assert sent["max_output_tokens"] == 6000
     system, user = sent["input"]
-    prompt = (page_reader.PROMPT_DIR / "read_page_v1.txt").read_text(encoding="utf-8")
+    prompt = (page_reader.PROMPT_DIR / "read_page_v2.txt").read_text(encoding="utf-8")
     assert system == {"role": "system", "content": prompt}
     url = "data:image/png;base64," + base64.b64encode(b"png-bytes").decode()
     assert user == {"role": "user", "content": [{"type": "input_image", "image_url": url, "detail": "high"}]}
@@ -67,7 +67,7 @@ def test_request_shape():
 def test_cost_uses_same_price_as_stage2():
     from measure.stage2 import PRICE_IN, PRICE_OUT
     assert (page_reader.PRICE_IN, page_reader.PRICE_OUT) == (PRICE_IN, PRICE_OUT)
-    assert PageRead("글", 1_000_000, 1_000_000, 1).cost_usd == pytest.approx(0.60)
+    assert PageRead("글", 1_000_000, 1_000_000, 1, "gpt-6-luna").cost_usd == pytest.approx(0.60)
 
 
 def test_incomplete_response_raises(tmp_path):
@@ -96,11 +96,11 @@ def test_only_two_prompts_and_two_models():
 
 def test_chosen_model_and_prompt():
     client, calls = _client()
-    result = read_page(b"png", effort="low", client=client, model="gpt-6.1-terra", prompt="read_page_v2")
+    result = read_page(b"png", effort="low", client=client, model="gpt-6-luna", prompt="read_page_v1")
     [sent] = calls
-    assert sent["model"] == "gpt-6.1-terra" and sent["reasoning"] == {"effort": "low"} and sent["max_output_tokens"] == 6000
-    assert sent["input"][0]["content"] == page_reader.prompt_text("read_page_v2") != page_reader.prompt_text("read_page_v1")
-    assert result.cost_usd == pytest.approx((1000 * 1.00 + 200 * 5.00) / 1_000_000)  # 그 모델의 단가
+    assert sent["model"] == "gpt-6-luna" and sent["reasoning"] == {"effort": "low"} and sent["max_output_tokens"] == 6000
+    assert sent["input"][0]["content"] == page_reader.prompt_text("read_page_v1") != page_reader.prompt_text("read_page_v2")
+    assert result.cost_usd == pytest.approx((1000 * 0.10 + 200 * 0.50) / 1_000_000)  # 그 모델의 단가
     assert result.answered_by == "answered-model"
 
 
@@ -124,10 +124,10 @@ def test_main_passes_chosen_model_and_prompt(monkeypatch, tmp_path):
     client, calls = _client()
     monkeypatch.setattr(page_reader, "_client", lambda: client)
     page_reader.main(["--doc-id", "manual-x", "--pdf", _pdf(tmp_path), "--pages", "1", "--effort", "low", "--estimate-usd", "0.01",
-                      "--page-limit-usd", "0.01", "--out", str(tmp_path / "out"), "--model", "gpt-6.1-terra", "--prompt", "read_page_v2"])
+                      "--page-limit-usd", "0.01", "--out", str(tmp_path / "out"), "--model", "gpt-6-luna", "--prompt", "read_page_v1"])
     [row] = [json.loads(x) for x in (tmp_path / "out" / "usage.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert calls[0]["model"] == "gpt-6.1-terra" and calls[0]["input"][0]["content"] == page_reader.prompt_text("read_page_v2")
-    assert row["cost_usd"] == pytest.approx(0.002) and row["model"] == "answered-model"
+    assert calls[0]["model"] == "gpt-6-luna" and calls[0]["input"][0]["content"] == page_reader.prompt_text("read_page_v1")
+    assert row["cost_usd"] == pytest.approx(0.0002) and row["model"] == "answered-model"
 
 
 def test_unread_page_is_kept_empty_and_not_read_again(tmp_path):
@@ -161,11 +161,34 @@ def test_existing_page_is_not_read_again(tmp_path):
     assert calls == [] and (out / "001.txt").read_bytes() == "대조해 고친 글\n".encode("utf-8")
 
 
-def test_first_page_over_estimate_stops(tmp_path):
-    client, calls = _client(input_tokens=6000, output_tokens=2000)  # 0.0016달러 > 0.00105 × 1.5
+@pytest.mark.parametrize("choice, stops, passes", [
+    ({}, 11901, 11900), ({"model": "gpt-6.1-terra"}, 11901, 11900),  # 0.0119달러
+    ({"model": "gpt-6-luna"}, 15751, 15750)])  # 0.00105 × 1.5 = 0.001575달러
+def test_first_page_over_estimate_stops(tmp_path, choice, stops, passes):
+    pdf = _pdf(tmp_path, [(300, 400)] * 2)
+    client, calls = _client(input_tokens=stops, output_tokens=0)
     with pytest.raises(SystemExit):
-        read_to_files(_pdf(tmp_path, [(300, 400)] * 2), [1, 2], tmp_path / "out", effort="none", client=client)
+        read_to_files(pdf, [1, 2], tmp_path / "out", effort="none", client=client, **choice)
     assert len(calls) == 1 and (tmp_path / "out" / "001.txt").exists()  # 값을 치른 첫 쪽은 남긴다
+    client, calls = _client(input_tokens=passes, output_tokens=0)
+    read_to_files(pdf, [1, 2], tmp_path / "under", effort="none", client=client, **choice)
+    assert len(calls) == 2
+
+
+def test_no_page_limit_reads_on(tmp_path):  # 비교 도구는 한 번의 실행에서 첫 쪽 하나만 본다
+    client, calls = _client(input_tokens=1_000_000)
+    read_to_files(_pdf(tmp_path, [(300, 400)] * 2), [1, 2], tmp_path / "out", effort="none", client=client, page_limit_usd=None)
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("option, tokens", [([], 11901), (["--model", "gpt-6-luna"], 15751)])
+def test_main_uses_the_page_limit_of_the_model(monkeypatch, tmp_path, option, tokens):
+    client, calls = _client(input_tokens=tokens, output_tokens=0)
+    monkeypatch.setattr(page_reader, "_client", lambda: client)
+    with pytest.raises(SystemExit, match="상한"):
+        page_reader.main(["--doc-id", "manual-x", "--pdf", _pdf(tmp_path, [(300, 400)] * 2), "--pages", "1-2", "--effort", "low",
+                          "--estimate-usd", "0.03", "--out", str(tmp_path / "out"), *option])
+    assert len(calls) == 1
 
 
 def test_raised_page_limit_reads_on_without_reading_again(monkeypatch, tmp_path):
@@ -175,7 +198,7 @@ def test_raised_page_limit_reads_on_without_reading_again(monkeypatch, tmp_path)
             "--estimate-usd", "0.01", "--out", str(tmp_path / "out")]
     with pytest.raises(SystemExit):
         page_reader.main(argv)
-    page_reader.main([*argv, "--page-limit-usd", "0.002"])
+    page_reader.main([*argv, "--page-limit-usd", "0.018"])
     assert len(calls) == 3 and len(list((tmp_path / "out").glob("*.txt"))) == 3
 
 
