@@ -24,6 +24,12 @@ def test_every_model_has_one_manual():
     assert sorted(manuals) == sorted(supported_ids(load_models()))
 
 
+def test_ww90t_is_linked_only_to_guides_that_match_its_manual():
+    # OC는 설명서와 뜻이 달라 섞이면 위험하고, HC·FC는 뜻이 다르거나 같은지 확인하지 못했다(결정기록 014, 2026-12-28)
+    guides = {d["id"] for d in load_documents() if d["doc_type"] == "guide" and "washer-samsung-ww90t" in d["model_ids"]}
+    assert guides == {"guide-samsung-drum-4c", "guide-samsung-drum-5c", "guide-samsung-drum-lc"}
+
+
 def test_flexwash_paragraphs_excluded_only_on_oc_and_lc():
     excluded = {d["id"] for d in load_documents() if d.get("exclude_keywords") == ["플렉스워시"]}
     assert excluded == {"guide-samsung-drum-oc", "guide-samsung-drum-lc"}
