@@ -689,3 +689,10 @@
 | 판정지 | 문장 | 대응표 SHA-256(디스크) | 대응표 SHA-256(LF) |
 |---|---|---|---|
 | `photo-trap-blind-sheet.md` | 5 | `d75b395b2aeeb85934cb5d78b85a15ad543de887ae35a00fc97388d37b266a25` | `93051f694aa175f409297a56a06e3cd12ae3f59d4a33fb61f087bb9a503bfb90` |
+
+- **판정 파일(대응표를 열기 전, 2026-12-28):** 판정은 사용자가 했다. 파일은 git 밖에 있다.
+
+| 파일 | SHA-256 |
+|---|---|
+| `measure/out/phase2/washer-samsung-ww90t-after-judge.csv`(확인 10개, 판정을 채운 뒤) | `2d60ab7645e1b5f45ec89f954ee7f74b0a648b970d114ca4cfa2e5eb3e7fcad3` |
+| `measure/out/photo/photo-trap-verdicts.txt`(함정 5개) | `3b0e462fcc234fd3aeeb57b43beafa0ec7861c2d2c30466cfe490ceeb1404bd2` |
