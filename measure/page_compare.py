@@ -27,10 +27,15 @@ REPORT = ROOT / "docs" / "평가" / "photo.md"
 HEADING = "## 도구 비교 결과"
 EXTRA_MIN, EXTRA_RATIO = 4, 0.3
 
-UNITS = "kg|g|mm|cm|m|mL|ml|L|kWh|kW|W|V|Hz|A|°C|dB|rpm|MPa|%|분|시간|초|년|개월|주|일|회|번|개|배"
-NUMBER = rf"\d+(?:[.,:/-]\d+)*(?:{UNITS})?"
-TOKEN = re.compile(rf"\{{[^}}]*\}}|(?<![A-Za-z0-9])(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{{2,}}(?![A-Za-z0-9])"
-                   rf"|{NUMBER}|(?<![A-Za-z0-9])[A-Z]{{2,4}}(?![A-Za-z0-9])")
+ENG = "kWh|MPa|rpm|kg|kW|mm|cm|mL|Hz|dB|°C|g|m|L|W|V|A|%"
+KOR = "개월|시간|분|초|년|주|일|회|번|개|배"
+NUM = r"\d+(?:[.,:/-]\d+)*"
+VALUE = re.compile(rf"({NUM})({ENG}|{KOR})?", re.I)  # 값 하나 전체(숫자와 단위). score의 갈래 나누기에도 쓴다
+# 숫자와 띄어 쓴 한글 단위는 뒤가 한글이 아니거나 아래 말일 때만 단위다("1 배수 필터"의 배, "1 분리"의 분은 단위가 아니다)
+KOR_UNIT = re.compile(rf"({KOR})|[^\S\n]+({KOR})(?=[^가-힣]|$|이|정도|까지|째|간|씩|동안|부터|마다|을|를|은|는|에|만)")
+NUMBER = re.compile(rf"(?<![A-Za-z0-9])({NUM})(?:[^\S\n]*({ENG})(?![A-Za-z0-9])|(?![A-Za-z0-9]))", re.I)
+WORD = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9]{2,}(?![A-Za-z0-9])")
+CODE = re.compile(r"(?=.*[A-Za-z])(?=.*\d).+|[A-Z]{2,4}")
 CHOICE = re.compile(r"\{([^{}\n]*\|[^{}\n]*)\}")  # 정답 글에서 둘 다 맞는 표시: {5C|SC}
 DROP = re.compile(r"[\s\ufeff·•∙‧◦●■▶►\-–—―|_*#'‘’\"“”]+")
 
@@ -86,28 +91,52 @@ def char_error_rate(answer: str, output: str) -> float:
 
 # ── 숫자 · 코드 · 단위 ──
 def _spaced(text: str) -> str:
-    text = re.sub(r"(?<=\d)[x×](?=\d)", " ", unicodedata.normalize("NFKC", text))
-    return re.sub(rf"(?<=\d)[^\S\n]+(?=(?:{UNITS}))", "", text)  # 줄을 넘어 잇지 않는다
+    """줄표 모양을 하나로 맞추고, 크기의 x · ×는 띄우고, 숫자 사이 줄표 둘레의 빈칸을 없앤다. 줄은 넘지 않는다."""
+    text = re.sub(r"[‐‑‒–—―−]", "-", unicodedata.normalize("NFKC", text))
+    text = re.sub(r"(?<=\d)[^\S\n]*[x×][^\S\n]*(?=\d)", " ", text)
+    return re.sub(r"(?<=\d)[^\S\n]*-[^\S\n]*(?=\d)", "-", text)
 
 
-def tokens(text: str) -> list[str]:
-    return TOKEN.findall(_spaced(text))
+def _numbers(text: str) -> list[tuple[str, str, str]]:
+    """숫자마다 (값, 영문 단위, 그 줄의 뒤 글). 뒤 글은 한글 단위를 볼 때 쓴다."""
+    return [(m[1], (m[2] or "").casefold(), text[m.end():].split("\n", 1)[0]) for m in NUMBER.finditer(text)]
+
+
+def tokens(answer: str) -> list[str]:
+    """정답 글의 값: {A|B}, 숫자(단위까지), 코드 · 모델명."""
+    text = _spaced(answer)
+    found = [m[0] for m in CHOICE.finditer(text)]
+    text = CHOICE.sub(" ", text)
+    for value, unit, tail in _numbers(text):
+        kor = None if unit else KOR_UNIT.match(tail)
+        found.append(value + (unit or (kor[0].strip() if kor else "")))
+    return found + [w for w in WORD.findall(NUMBER.sub(" ", text)) if CODE.fullmatch(w)]
 
 
 def _hits(answer: str, output: str) -> list[tuple[str, bool]]:
-    """정답의 값마다 (값, 출력에 있는지). 출력의 값 하나는 한 번만 쓴다."""
+    """정답의 값마다 (값, 출력에 있는지). 출력의 값 하나는 한 번만 쓴다. 대소문자와 띄어쓰기는 가리지 않는다."""
     text = _spaced(re.sub(r"[{}]", " ", _first(output)))
-    # 대소문자를 가리지 않고 한 번 더 뽑아 많은 쪽을 쓴다(소문자로 읽은 표시창 글자도 값으로 세려고)
-    left = Counter(t.casefold() for t in TOKEN.findall(text)) | Counter(
-        t.casefold() for t in re.findall(TOKEN.pattern, text, re.I))
-    found = []
-    for token in sorted(tokens(answer), key=lambda t: t.startswith("{")):  # 하나로 정해진 값부터 맞춘다
-        options = [o.strip().casefold() for o in token.strip("{}").split("|")]
-        hit = next((o for o in options if left[o] > 0), None)
-        if hit is not None:
-            left[hit] -= 1
-        found.append((token, hit is not None))
-    return found
+    numbers = _numbers(text)
+    words = Counter(w.casefold() for w in WORD.findall(NUMBER.sub(" ", text)))
+
+    def take(token: str) -> bool:
+        m = VALUE.fullmatch(token)
+        if not m:
+            if words[token.casefold()] <= 0:
+                return False
+            words[token.casefold()] -= 1
+            return True
+        value, unit = m[1], (m[2] or "").casefold()
+        for i, (v, u, tail) in enumerate(numbers):
+            if v == value and (not unit or u == unit or (not u and tail.lstrip().startswith(unit))):
+                del numbers[i]
+                return True
+        return False
+
+    def order(token: str) -> int:  # 단위가 있는 값과 코드 → 단위 없는 숫자 → {A|B}
+        return 2 if token.startswith("{") else 1 if re.fullmatch(NUM, token) else 0
+
+    return [(t, any(take(o.strip()) for o in t.strip("{}").split("|"))) for t in sorted(tokens(answer), key=order)]
 
 
 def token_hits(answer: str, output: str) -> tuple[int, int]:
@@ -228,8 +257,8 @@ def score() -> None:
             found += hits
             by_page.append(f"| {tool} | {key[0]} | {key[1]} | {e / c if c else 0:.4f} | {_ratio(hits)} |")
             extra += [(key, line) for line in extra_lines(answer, output)]
-        numbers = [f for f in found if re.fullmatch(NUMBER, f[0])]
-        codes = [f for f in found if not re.fullmatch(NUMBER, f[0])]
+        numbers = [f for f in found if VALUE.fullmatch(f[0])]
+        codes = [f for f in found if not VALUE.fullmatch(f[0])]
         usage = _usage(tool)
         ms, cost = (sum(u[k] for u in usage) / len(usage) for k in ("ms", "cost_usd"))
         hit = sum(ok for _, ok in found)
