@@ -319,3 +319,29 @@ def _connect(conn):
     def connect():
         yield conn
     return connect
+
+
+# ── 읽은 글(사진으로 묻기 1단계 Task 1) ──
+def _read_text(monkeypatch, tmp_path, pages):
+    from ingest import read_pages
+    monkeypatch.setattr(read_pages, "READ_DIR", tmp_path / "read")
+    monkeypatch.setattr(read_pages, "MANIFEST", tmp_path / "read_pages.json")
+    (tmp_path / "read_pages.json").write_text("{}", encoding="utf-8")
+    for page, text in pages.items():
+        path = read_pages.page_path(MANUAL["id"], page)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+    read_pages.write_manifest(MANUAL["id"], list(pages))
+
+
+def test_check_counts_read_text_as_text(monkeypatch, tmp_path):
+    empty = [(page, "") for page in (1, 2, 3, 4)]
+    assert add_model.check_document(MANUAL, extract=lambda path: empty)["ok"] is False
+    _read_text(monkeypatch, tmp_path, {page: FILLER for page in (1, 2, 3, 4)})
+    result = add_model.check_document(MANUAL, extract=lambda path: empty)
+    assert result["ok"] is True and result["text_pages"] == 4 and result["empty_pages"] == []
+
+
+def test_codes_come_from_read_text(monkeypatch, tmp_path):
+    _read_text(monkeypatch, tmp_path, {2: "4E가 보이면 급수 호스를 확인하세요."})
+    assert add_model.error_code_candidates(MANUAL, extract=lambda path: [(1, "안내"), (2, "")]) == ["4E"]
