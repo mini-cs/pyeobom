@@ -1,7 +1,8 @@
 """쪽 읽기 도구 비교(사진으로 묻기 1단계, 설계 6-1): 같은 그림 12쪽을 도구 넷에 주고 정답 글과 견준다.
 
 정답 글과 도구의 출력은 설명서 본문이라 measure/out/photo/(git 밖)에만 둔다. 저장소에는 해시와 숫자만 남긴다.
-CLI: python -m measure.page_compare render | run <도구> [--estimate-usd <예상>] [--page-limit-usd <승인한 쪽당 상한>] | score
+CLI: python -m measure.page_compare render | run <도구> [--estimate-usd <예상>] [--page-limit-usd <승인한 쪽당 상한>]
+     | rest <더한 PDF 도구> | score [--tools <도구…> --heading <제목>]
 luna 도구는 AI를 부른다: 리포트의 장부에 줄을 적고 check_budget을 통과한 뒤 실행한다. 쪽마다 한 번만 읽고, 멈췄으면 빠진 쪽만 이어 읽는다.
 """
 import argparse
@@ -9,6 +10,7 @@ import hashlib
 import itertools
 import json
 import re
+import shutil
 import subprocess
 import unicodedata
 from collections import Counter
@@ -19,7 +21,10 @@ from ingest.page_reader import add_page_limit, checked_client, read_to_files, re
 from ingest.plaintext import markdown_to_plain
 
 PAGES = [("manual-samsung-ww90t", p) for p in (5, 12, 14, 23, 33, 35, 42, 46, 47, 49, 51)] + [("manual-samsung-wd90h25", 79)]
+REST = [("manual-samsung-ww90t", p) for p in range(1, 53) if ("manual-samsung-ww90t", p) not in PAGES] + [
+    ("manual-samsung-wd90h25", 80), ("manual-lg-sq06fa1wds", 1)]  # 비교 12쪽 말고 읽을 43쪽
 TOOLS = ("luna-none", "luna-low", "kordoc", "tesseract")
+SCRIPT_TOOLS = {"paddleocr-vl": "run_paddleocr_vl.py", "ovisocr3": "run_ovisocr3.py"}  # experiments/photo_read/, 도구마다 가상환경
 WW90T_PDF = "data/manuals/WW90T3000KW_WW90T3100KW_2026-04-09.pdf"  # 아직 documents.json에 없다
 OUT = ROOT / "measure" / "out" / "photo"
 ANSWERS = ROOT / "measure" / "page_answers.json"  # {"<문서 id>": {"<쪽>": "<정답 글 파일의 sha256>"}}
@@ -37,6 +42,9 @@ NUMBER = re.compile(rf"(?<![A-Za-z0-9])({NUM})(?:[^\S\n]*({ENG})(?![A-Za-z0-9])|
 WORD = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9]{2,}(?![A-Za-z0-9])")
 CODE = re.compile(r"(?=.*[A-Za-z])(?=.*\d).+|[A-Z]{2,4}")
 CHOICE = re.compile(r"\{([^{}\n]*\|[^{}\n]*)\}")  # 정답 글에서 둘 다 맞는 표시: {5C|SC}
+FORMULA = re.compile(r"\$\$(.+?)\$\$|\\\[(.+?)\\\]|\\\((.+?)\\\)|\$([^$\n]+)\$", re.S)
+SYMBOLS = {"times": "×", "div": "÷", "pm": "±", "sim": "~", "le": "≤", "leq": "≤", "ge": "≥", "geq": "≥",
+           "rightarrow": "→", "to": "→", "cdot": "·", "quad": " "}
 DROP = re.compile(r"[\s\ufeff·•∙‧◦●■▶►\-–—―|_*#'‘’\"“”]+")
 
 
@@ -171,16 +179,31 @@ def output_path(tool: str, doc_id: str, page: int) -> Path:
 
 
 # ── 명령 ──
-def render() -> None:
-    for doc_id, page in PAGES:
+def render(pages: list[tuple[str, int]]) -> None:
+    for doc_id, page in pages:
         path = png_path(doc_id, page)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(render_page(pdf_path(doc_id), page))
-    print(f"그림 {len(PAGES)}쪽")
+    print(f"그림 {len(pages)}쪽")
+
+
+def _formula(m: re.Match) -> str:
+    text = next(g for g in m.groups() if g is not None)
+    text = re.sub(r"\^\s*(?:\{\s*\\circ\s*\}|\\circ(?![A-Za-z]))", "°", text)
+    text = re.sub(r"\\([A-Za-z]+)", lambda c: SYMBOLS.get(c[1], c[0]), text)
+    text = re.sub(r"\\(?:mathrm|text|mathbf)(?![A-Za-z])\s*", "", re.sub(r"\\[,;]", " ", text.replace(r"\%", "%")))
+    return re.sub(r"[{}^_]", "", text)
+
+
+def formula_to_plain(text: str) -> str:
+    """$…$, $$…$$, \\(…\\), \\[…\\] 안의 수식 표기를 보통 글자로. 밖의 글과 짝이 없는 $는 그대로 둔다."""
+    return FORMULA.sub(_formula, text)
 
 
 def to_plain(tool: str, text: str) -> str:
-    return markdown_to_plain(text).text if tool == "kordoc" else text
+    if tool in SCRIPT_TOOLS:
+        text = formula_to_plain(text)
+    return markdown_to_plain(text).text if tool == "kordoc" or tool in SCRIPT_TOOLS else text
 
 
 def _node_ocr(tool: str, pngs: list[Path]) -> list[dict]:
@@ -207,14 +230,64 @@ def run(tool: str, estimate_usd: float | None, page_limit_usd: float) -> None:
     missing = [f"{d} {p}쪽" for d, p in PAGES if not png_path(d, p).exists()]
     if missing:
         raise SystemExit(f"그림이 없음(render 먼저): {', '.join(missing)}")
-    rows = _node_ocr(tool, [png_path(d, p) for d, p in PAGES])
-    for (doc_id, page), row in zip(PAGES, rows, strict=True):
-        path = output_path(tool, doc_id, page)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(to_plain(tool, row["text"]), encoding="utf-8", newline="\n")
-        with (path.parent / "usage.jsonl").open("a", encoding="utf-8", newline="\n") as f:
-            f.write(json.dumps({"page": page, "ms": row["ms"], "cost_usd": 0}) + "\n")
-        print(f"{doc_id} {page}쪽: {row['ms']}ms")
+    if tool in SCRIPT_TOOLS:
+        rows = _script_ocr(tool, PAGES, "compare")
+        for (doc_id, page), row in rows.items():
+            raw = OUT / "compare" / "raw" / tool / doc_id / f"{page:03d}.md"
+            raw.parent.mkdir(parents=True, exist_ok=True)
+            raw.write_text(row["text"], encoding="utf-8", newline="\n")
+    else:
+        rows = dict(zip(PAGES, _node_ocr(tool, [png_path(d, p) for d, p in PAGES]), strict=True))
+    for (doc_id, page), row in rows.items():
+        _save(tool, output_path(tool, doc_id, page), page, row)
+    if missing := [f"{d} {p}쪽" for d, p in PAGES if (d, p) not in rows]:
+        raise SystemExit(f"{tool}: 읽지 못한 쪽이 있음: {', '.join(missing)}")
+
+
+def _save(tool: str, path: Path, page: int, row: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(to_plain(tool, row["text"]), encoding="utf-8", newline="\n")
+    with (path.parent / "usage.jsonl").open("a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"page": page, "ms": row["ms"], "cost_usd": 0}) + "\n")
+    print(f"{path.parent.name} {page}쪽: {row['ms']}ms")
+
+
+def _script_ocr(tool: str, pages: list[tuple[str, int]], name: str) -> dict[tuple[str, int], dict]:
+    """도구의 가상환경으로 스크립트를 한 번 돌린다. 읽은 쪽만 돌려준다. 도구의 기록에는 읽은 글이 섞일 수 있어 파일로만 남긴다."""
+    python = OUT / "venv" / tool / "Scripts" / "python.exe"
+    if not python.exists():
+        raise SystemExit(f"{tool}: 가상환경이 없음(experiments/photo_read/README.md)")
+    result = OUT / "compare" / "raw" / tool / f"{name}.jsonl"
+    result.parent.mkdir(parents=True, exist_ok=True)
+    result.unlink(missing_ok=True)  # 앞 실행의 결과를 이번 것으로 읽지 않게
+    pngs = {str(png_path(d, p)): (d, p) for d, p in pages}
+    with result.with_suffix(".log").open("w", encoding="utf-8") as log:
+        done = subprocess.run([str(python), str(ROOT / "experiments" / "photo_read" / SCRIPT_TOOLS[tool]), str(result), *pngs],
+                              stdout=log, stderr=subprocess.STDOUT)
+    rows = [json.loads(line) for line in result.read_text(encoding="utf-8").split("\n") if line] if result.exists() else []
+    print(f"{tool}: 종료 코드 {done.returncode}, 읽은 쪽 {len(rows)}/{len(pages)}")
+    if not rows:
+        raise SystemExit(f"{tool}: 읽은 쪽이 없음. 기록은 {result.with_suffix('.log').name}")
+    return {pngs[row["file"]]: row for row in rows}
+
+
+def rest(tool: str) -> None:
+    """비교하지 않은 43쪽을 같은 설정으로 읽고, 비교한 12쪽은 복사한다. 읽지 못한 쪽은 빼고 알린다."""
+    missing = [f"{d} {p}쪽" for d, p in PAGES if not output_path(tool, d, p).exists()]
+    if missing:
+        raise SystemExit(f"{tool}: 비교 출력이 없음(run 먼저): {', '.join(missing)}")
+    out = OUT / "read" / tool
+    if out.exists():
+        raise SystemExit(f"{tool}: 이미 읽은 글이 있어 다시 돌리지 않음")
+    render(REST)
+    rows = _script_ocr(tool, REST, "rest")
+    for (doc_id, page), row in rows.items():
+        _save(tool, out / doc_id / f"{page:03d}.txt", page, row)
+    for doc_id, page in PAGES:
+        target = out / doc_id / f"{page:03d}.txt"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(output_path(tool, doc_id, page), target)
+    print(f"빠진 쪽: {', '.join(f'{d} {p}쪽' for d, p in REST if (d, p) not in rows) or '없음'}")
 
 
 def _answers() -> dict[tuple[str, int], str]:
@@ -239,12 +312,12 @@ def _usage(tool: str) -> list[dict]:
     return [rows[key] for key in PAGES]
 
 
-def score() -> None:
+def score(tools: tuple[str, ...] | list[str] = TOOLS, heading: str = HEADING) -> None:
     answers = _answers()
-    if not REPORT.exists() or HEADING in REPORT.read_text(encoding="utf-8"):
+    if not REPORT.exists() or heading in REPORT.read_text(encoding="utf-8"):
         raise SystemExit("리포트가 없거나 비교 결과가 이미 적혀 있어 쓰지 않음")
     summary, by_page, absent, extras = [], [], [], {}
-    for tool in TOOLS:
+    for tool in tools:
         if not (OUT / "compare" / tool).exists():
             absent.append(f"- {tool}: 출력 없음")
             continue
@@ -273,7 +346,7 @@ def score() -> None:
         text = "\n".join(f"- {doc_id} {page}쪽: {line}" for (doc_id, page), line in extra)
         (OUT / "compare" / f"extra-{tool}.md").write_text(f"# {tool}: 정답 글에 없는 줄 후보\n\n{text}\n", encoding="utf-8", newline="\n")
     table = "\n".join([
-        HEADING, "",
+        heading, "",
         "| 도구 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 | 숫자 · 단위 | 코드 · 모델명 | 정답에 없는 줄 후보 | 쪽당 시간(ms) | 쪽당 비용(달러) |",
         "|---|---|---|---|---|---|---|---|", *summary, *([""] + absent if absent else []), "",
         "쪽마다 값:", "", "| 도구 | 문서 | 쪽 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 |", "|---|---|---|---|---|", *by_page, ""])
@@ -291,17 +364,24 @@ def main(argv: list[str] | None = None) -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("render")
     r = sub.add_parser("run")
-    r.add_argument("tool", choices=TOOLS)
+    r.add_argument("tool", choices=(*TOOLS, *SCRIPT_TOOLS))
     r.add_argument("--estimate-usd", type=float, help="장부에 적은 예상 비용(luna 도구에만)")
     add_page_limit(r)
-    sub.add_parser("score")
+    sub.add_parser("rest").add_argument("tool", choices=tuple(SCRIPT_TOOLS))
+    s = sub.add_parser("score")
+    s.add_argument("--tools", nargs="+", choices=(*TOOLS, *SCRIPT_TOOLS), help="이 도구만 센다. --heading과 함께 준다")
+    s.add_argument("--heading", help="리포트 끝에 붙일 제목(## 부터)")
     a = p.parse_args(argv)
     if a.cmd == "render":
-        render()
+        render(PAGES)
     elif a.cmd == "run":
         run(a.tool, a.estimate_usd, a.page_limit_usd)
+    elif a.cmd == "rest":
+        rest(a.tool)
+    elif (a.tools is None) != (a.heading is None):
+        p.error("--tools와 --heading은 함께 준다")
     else:
-        score()
+        score(a.tools or TOOLS, a.heading or HEADING)
 
 
 if __name__ == "__main__":
