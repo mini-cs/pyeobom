@@ -8,6 +8,7 @@ import pytest
 
 from ingest import page_reader
 from measure import page_compare as pc
+from measure.page_api import ApiPage, PageApiError
 from measure.page_compare import char_error_rate, extra_lines, line_errors, normalize, token_hits, tokens
 
 ANSWER = "배수 점검\n코드: {5C|SC}\n‘배수 필터’를 “2분” 동안 헹구세요 · 220V/60Hz\n크기 600x850x600 mm\n전화 1588-0000"
@@ -408,6 +409,77 @@ def test_score_with_tools_and_heading(script):
         with pytest.raises(SystemExit):
             pc.main(["score", *lone])
     assert pc.REPORT.read_text(encoding="utf-8") == report
+
+
+# ── 키가 필요한 PDF 도구(run · smoke) ──
+@pytest.fixture
+def api(places, monkeypatch):
+    """세 쪽을 읽는 가짜 API. errors에 든 쪽은 그 오류를 낸다. .env와 네트워크는 쓰지 않는다."""
+    state = SimpleNamespace(calls=[], errors={}, text="# 제목\n\n| 코드 | $4 \\times 5$ |\n|---|---|\n\n<table><tr><td>세탁</td><td>5분</td></tr></table>")
+    monkeypatch.setattr(pc, "PAGES", [("manual-x", 5), ("manual-x", 6), ("manual-y", 79)])
+    monkeypatch.setattr(pc, "load_env", lambda: None)
+
+    def read(tool, png, *, client, env):
+        state.calls.append(png.decode())
+        if error := state.errors.get(png.decode()):
+            raise error
+        return ApiPage(state.text, 0.005, {"model": "m-1"})
+    monkeypatch.setattr(pc, "read_page_markdown", read)
+    for doc_id, page in pc.PAGES:
+        png = pc.png_path(doc_id, page)
+        png.parent.mkdir(parents=True, exist_ok=True)
+        png.write_bytes(f"{doc_id} {page}".encode())
+    return state
+
+
+def test_run_api_tool_saves_plain_and_raw_text(api):
+    pc.main(["run", "upstage-parse"])
+    assert api.calls == ["manual-x 5", "manual-x 6", "manual-y 79"]
+    assert pc.output_path("upstage-parse", "manual-y", 79).read_text(encoding="utf-8").split() == [
+        "제목", "코드", "4", "×", "5", "세탁", "5분"]  # 마크다운 표와 HTML 표
+    raw = pc.OUT / "compare" / "raw" / "upstage-parse" / "manual-y" / "079.md"
+    assert raw.read_text(encoding="utf-8") == api.text
+    [row] = [json.loads(x) for x in (pc.output_path("upstage-parse", "manual-y", 79).parent / "usage.jsonl").read_text().splitlines()]
+    assert row.pop("ms") >= 0 and row == {"page": 79, "cost_usd": 0.005, "detail": {"model": "m-1"}}
+    with pytest.raises(SystemExit, match="이미"):
+        pc.main(["run", "upstage-parse"])
+    assert len(api.calls) == 3
+
+
+def test_run_api_tool_reads_only_missing_pages(api):
+    api.errors = {"manual-x 6": PageApiError("azure-layout", "HTTP 400")}
+    with pytest.raises(SystemExit, match="manual-x 6쪽"):  # 한 쪽의 오류로 나머지를 잃지 않는다
+        pc.main(["run", "azure-layout"])
+    assert pc.output_path("azure-layout", "manual-y", 79).exists()
+    api.errors = {}
+    pc.main(["run", "azure-layout"])
+    assert api.calls == ["manual-x 5", "manual-x 6", "manual-y 79", "manual-x 6"]
+
+
+def test_run_api_tool_stops_on_same_error_twice(api):
+    api.errors = {"manual-x 5": PageApiError("llamaparse", "HTTP 400"), "manual-x 6": PageApiError("llamaparse", "HTTP 400")}
+    with pytest.raises(SystemExit, match="두 쪽"):
+        pc.main(["run", "llamaparse"])
+    assert api.calls == ["manual-x 5", "manual-x 6"]
+
+
+def test_api_tools_do_not_read_rest(api):
+    with pytest.raises(SystemExit):
+        pc.main(["rest", "llamaparse"])
+    assert api.calls == []
+
+
+def test_smoke_shows_no_text(api, capsys):
+    png = pc.OUT / "smoke" / "006.png"
+    png.parent.mkdir()
+    png.write_bytes(b"smoke")
+    pc.main(["smoke", "llamaparse"])
+    out = capsys.readouterr().out
+    assert api.calls == ["smoke"] and (png.parent / "llamaparse.md").read_text(encoding="utf-8") == api.text
+    assert "m-1" in out and "0.005" in out and "제목" not in out and "세탁" not in out
+    api.errors = {"smoke": PageApiError("llamaparse", "응답 모양이 다름", ["job", "job.status"])}
+    with pytest.raises(SystemExit, match="job.status"):
+        pc.main(["smoke", "llamaparse"])
 
 
 def test_rest_pages_are_fixed():
