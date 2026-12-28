@@ -128,6 +128,8 @@ Refs: Task <번호>, docs/기획서.md <절>
 - 보안 검토
   - 코드 보안 점검: 프로젝트 스킬 `security-audit`(`.claude/skills/security-audit`, cloudflare/security-audit-skill). 바뀐 파일만 볼 때는 guidance 모드(산출 파일 없이 소스 읽기만, 대상 코드 실행 없음, 운영 주소·외부 서비스에 요청 보내지 않음)
   - AI 질문 경로 점검(프롬프트 주입 등 AI 호출과 그 입력·출력): 그때만 `DISABLE_TELEMETRY=1 npx skills use semgrep/skills@llm-security`로 지시문을 불러 쓴다. 설치하지 않는다("늘 먼저 참고하라"는 문구가 다른 작업에 끼어들 수 있어서)
+- 사진 · 음성을 받는 기능의 보안 기준: 프로젝트 스킬 `security-and-hardening`(addyosmani/agent-skills). 예시에 있는 Permissions-Policy의 `camera=()`, `microphone=()` 줄은 쓰지 않는다(카메라와 마이크를 막는 줄이라 v4.2 · v4.3과 부딪힌다)
+- 휴대폰 화면 점검: 프로젝트 스킬 `mobile-native`(emilkowalski/skills). 새로 만든 화면만 보게 하고, 스킬이 바로 고치라고 해도 고치기 전에 보고부터 한다
 - 모델·강도
   - 평소 모든 작업: Opus · high로 고정한다(모델을 대화 중간에 바꾸지 않는다)
   - 계획 끝 최종 검토: 서브에이전트만 Opus · xhigh로 띄운다(메인 대화는 high 그대로)

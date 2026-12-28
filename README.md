@@ -309,6 +309,8 @@ done
 - `.claude/skills/security-audit/`: Claude Code 프로젝트 스킬(보안 검토). 출처 [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) `skills/security-audit` `c1c8a8c`, **MIT License**(Copyright (c) 2025-2026 Cloudflare, Inc., 원문은 아래). 내려받은 그대로이며 고치지 않았다(`skills-lock.json`의 `computedHash`로 확인).
 - `.claude/skills/supabase/`: Claude Code 프로젝트 스킬(Supabase 작업 지침·보안 체크리스트, 2차 요청 표·RLS·로그인 토큰 확인용). 출처 [supabase/agent-skills](https://github.com/supabase/agent-skills) `skills/supabase` `c9be0e9`, **MIT License**(Copyright (c) 2026 Supabase, 원문은 아래). 내려받은 그대로이며 고치지 않았다(`skills-lock.json`의 `computedHash`로 확인).
 - `.claude/skills/supabase-postgres-best-practices/`: Claude Code 프로젝트 스킬(Postgres 규칙 모음, RLS 정책·테스트·스키마용). 출처 [supabase/agent-skills](https://github.com/supabase/agent-skills) `skills/supabase-postgres-best-practices` `c9be0e9`, **MIT License**(Copyright (c) 2026 Supabase, 원문은 아래). 내려받은 그대로이며 고치지 않았다(`skills-lock.json`의 `computedHash`로 확인).
+- `.claude/skills/security-and-hardening/`: Claude Code 프로젝트 스킬(보안 기준, 4차 사진 올리기용). 출처 [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) `skills/security-and-hardening` `702dac3`, **MIT License**(Copyright (c) 2025 Addy Osmani, 원문은 아래). 내려받은 그대로이며 고치지 않았다(파일마다 `git hash-object` 값을 원본 커밋의 blob 해시와 대조).
+- `.claude/skills/mobile-native/`: Claude Code 프로젝트 스킬(휴대폰 화면 점검, 4차 새 사진 화면용). 출처 [emilkowalski/skills](https://github.com/emilkowalski/skills) `skills/mobile-native` `3ee2f06`, **MIT License**(Copyright (c) 2026 Emil Kowalski, 원문은 아래). 내려받은 그대로이며 고치지 않았다(파일마다 `git hash-object` 값을 원본 커밋의 blob 해시와 대조).
 - 라이선스 안내를 스킬 폴더 안에 두지 않은 이유: 폴더에 파일을 더하면 `skills-lock.json`의 해시가 달라져 수정된 스킬로 보인다.
 
 <details>
@@ -376,6 +378,64 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2026 Supabase
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+</details>
+
+<details>
+<summary>MIT License 원문 (addyosmani/agent-skills)</summary>
+
+```
+MIT License
+
+Copyright (c) 2025 Addy Osmani
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+</details>
+
+<details>
+<summary>MIT License 원문 (emilkowalski/skills)</summary>
+
+```
+MIT License
+
+Copyright (c) 2026 Emil Kowalski
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
