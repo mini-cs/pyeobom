@@ -211,3 +211,4 @@
 - **빼는 조건:** 키가 없음, 인증 · 결제 오류(401, 402, 403), 12쪽 읽기가 30분을 넘음, 같은 오류가 두 쪽에서 남. 뺀 까닭을 적는다.
 - **값:** Upstage standard는 쪽당 0.01달러이고 2026-11-16 ~ 2027-02-16은 0.005달러로 적혀 있다(부가세 10% 별도, https://www.upstage.ai/ko/pricing/api). LlamaParse agentic은 쪽당 10크레딧이다(월 10,000크레딧까지 무료). Azure F0은 월 500쪽까지 무료다.
 - **쓰는 곳:** 측정뿐이다((257)). 키는 로컬 `.env`에만 두고 Vercel에 넣지 않는다.
+- **변환 규칙의 한계**(도구를 부르기 전, 코드 검토에서 찾음): `markdown_to_plain`은 HTML 주석과 그림 표시(`![…](…)`)를 지운다. Azure는 머리글 · 바닥글 · 쪽 번호로 본 글을 주석(`<!-- PageHeader="…" -->` 등) 안에 넣으므로([공식 문서](https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/concept/markdown-elements?view=doc-intel-4.0.0)), 정답 글에 있는 말을 그렇게 보면 맞게 읽었어도 틀림으로 센다. 규칙은 앞과 같게 두기로 했으므로 바꾸지 않고, 잰 뒤 바꾸기 전 글(`compare/raw/`)에서 그런 값이 몇 개인지 세어 적는다.
