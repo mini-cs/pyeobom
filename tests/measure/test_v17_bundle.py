@@ -238,11 +238,11 @@ def test_guide_chunks_identical_to_production(conn):
         stored = {r[0] for r in conn.execute("SELECT id FROM bundle_chunks WHERE bundle = %s AND id < %s",
                                               (name, MANUAL_ID_BASE)).fetchall()}
         assert stored == {r[0] for r in prod}, name
+        # 임베딩은 견주지 않는다: 운영을 large로 바꾸기 전(결정기록 047)에 복사한 벌이라 다른 것이 맞다. 임베딩은 COPY_BUNDLES에서 본다
         diff = conn.execute(
             """SELECT b.id FROM bundle_chunks b LEFT JOIN chunks c ON c.id = b.id
                WHERE b.bundle = %s AND b.id < %s AND (c.id IS NULL OR b.doc_id IS DISTINCT FROM c.doc_id
-                 OR b.page IS DISTINCT FROM c.page OR b.content IS DISTINCT FROM c.content
-                 OR b.embedding::text IS DISTINCT FROM c.embedding::text)""", (name, MANUAL_ID_BASE)).fetchall()
+                 OR b.page IS DISTINCT FROM c.page OR b.content IS DISTINCT FROM c.content)""", (name, MANUAL_ID_BASE)).fetchall()
         if diff:
             different[name] = len(diff)
     assert different == {}

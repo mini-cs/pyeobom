@@ -20,7 +20,8 @@ def test_code_appears_in_its_source(conn, brand, code, ref):
     rows = conn.execute("SELECT content FROM chunks WHERE doc_id = %s AND (%s::int IS NULL OR page = %s::int)",
                         (doc_id, page or None, page or None)).fetchall()
     models = {r[0] for r in conn.execute("SELECT model_id FROM document_models WHERE doc_id = %s", (doc_id,))}
-    assert rows and {BRAND_OF[m] for m in models} == {brand}  # 출처 문서가 그 브랜드 모델의 문서
+    # 출처 문서가 그 브랜드 모델의 문서. DB에만 있고 models.json에 없는 모델(비교용, 배포 전)은 뺀다. 아는 모델이 없으면 실패한다
+    assert rows and {BRAND_OF[m] for m in models if m in BRAND_OF} == {brand}
     texts = [r[0] for r in rows]
     if any(contains_code(code, t) for t in texts):
         return
