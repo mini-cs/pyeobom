@@ -1,8 +1,8 @@
 """쪽 읽기 도구 비교(사진으로 묻기 1단계, 설계 6-1): 같은 그림 12쪽을 도구 넷에 주고 정답 글과 견준다.
 
 정답 글과 도구의 출력은 설명서 본문이라 measure/out/photo/(git 밖)에만 둔다. 저장소에는 해시와 숫자만 남긴다.
-CLI: python -m measure.page_compare render | run <도구> [--estimate-usd <예상>] | score
-luna 도구는 AI를 부른다: 리포트의 장부에 줄을 적고 check_budget을 통과한 뒤, 도구마다 한 번만 실행한다.
+CLI: python -m measure.page_compare render | run <도구> [--estimate-usd <예상>] [--page-limit-usd <승인한 쪽당 상한>] | score
+luna 도구는 AI를 부른다: 리포트의 장부에 줄을 적고 check_budget을 통과한 뒤 실행한다. 쪽마다 한 번만 읽고, 멈췄으면 빠진 쪽만 이어 읽는다.
 """
 import argparse
 import hashlib
@@ -15,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 from ingest.load import ROOT, load_documents
-from ingest.page_reader import checked_client, read_to_files, render_page
+from ingest.page_reader import add_page_limit, checked_client, read_to_files, render_page
 from ingest.plaintext import markdown_to_plain
 
 PAGES = [("manual-samsung-ww90t", p) for p in (5, 12, 14, 23, 33, 35, 42, 46, 47, 49, 51)] + [("manual-samsung-wd90h25", 79)]
@@ -189,16 +189,20 @@ def _node_ocr(tool: str, pngs: list[Path]) -> list[dict]:
     return [json.loads(line) for line in done.stdout.split("\n") if line]
 
 
-def run(tool: str, estimate_usd: float | None) -> None:
-    if (OUT / "compare" / tool).exists():
+def run(tool: str, estimate_usd: float | None, page_limit_usd: float) -> None:
+    luna = tool.startswith("luna-")  # 일부만 읽고 멈췄으면 빠진 쪽만 이어 읽는다
+    if all(output_path(tool, d, p).exists() for d, p in PAGES) if luna else (OUT / "compare" / tool).exists():
         raise SystemExit(f"{tool}: 이미 출력이 있어 다시 돌리지 않음")
-    if tool.startswith("luna-"):
+    if luna:
         if estimate_usd is None:
             raise SystemExit("AI를 부르는 도구는 장부에 적은 --estimate-usd가 필요함")
         client = checked_client(estimate_usd)
+        limit = page_limit_usd
         for doc_id in dict.fromkeys(d for d, _ in PAGES):
-            read_to_files(pdf_path(doc_id), [p for d, p in PAGES if d == doc_id], output_path(tool, doc_id, 1).parent,
-                          effort=tool.removeprefix("luna-"), client=client)
+            called = read_to_files(pdf_path(doc_id), [p for d, p in PAGES if d == doc_id], output_path(tool, doc_id, 1).parent,
+                                   effort=tool.removeprefix("luna-"), client=client, page_limit_usd=limit)
+            if called:  # 한 번의 실행에서 첫 쪽은 하나만 본다
+                limit = None
         return
     missing = [f"{d} {p}쪽" for d, p in PAGES if not png_path(d, p).exists()]
     if missing:
@@ -289,12 +293,13 @@ def main(argv: list[str] | None = None) -> None:
     r = sub.add_parser("run")
     r.add_argument("tool", choices=TOOLS)
     r.add_argument("--estimate-usd", type=float, help="장부에 적은 예상 비용(luna 도구에만)")
+    add_page_limit(r)
     sub.add_parser("score")
     a = p.parse_args(argv)
     if a.cmd == "render":
         render()
     elif a.cmd == "run":
-        run(a.tool, a.estimate_usd)
+        run(a.tool, a.estimate_usd, a.page_limit_usd)
     else:
         score()
 

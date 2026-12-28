@@ -2,7 +2,8 @@
 
 읽은 글은 설명서 본문이라 git 밖에만 쓰고, 화면에는 쪽 번호와 숫자만 낸다.
 AI를 부른다: 리포트 docs/평가/photo.md의 장부에 줄을 적고 앞 줄들과 더해 check_budget을 통과한 뒤 실행한다.
-CLI: python -m ingest.page_reader --doc-id <id> --pdf <자리> --pages 1-52 --effort <none|low> --estimate-usd <예상> [--out <폴더>]
+CLI: python -m ingest.page_reader --doc-id <id> --pdf <자리> --pages 1-52 --effort <none|low> --estimate-usd <예상>
+     [--page-limit-usd <사용자가 승인한 쪽당 상한>] [--out <폴더>]
 """
 import argparse
 import base64
@@ -27,7 +28,7 @@ PROMPT_PATH = Path(__file__).parent / "prompts" / "read_page_v1.txt"
 PROMPT_SHA256 = "3105594048734ac857cb03aeab253a154e00300950a59e934cc32d0828f506c5"
 PRICE_IN, PRICE_OUT = 0.10, 0.50  # 100만 토큰당 달러(measure/stage2.py와 같은 단가)
 PAGE_ESTIMATE_USD = 0.00105  # 쪽당 어림(설계 7절)
-FIRST_PAGE_LIMIT = 1.5  # 첫 쪽이 어림의 이 배를 넘으면 멈춘다
+PAGE_LIMIT_USD = PAGE_ESTIMATE_USD * 1.5  # 첫 쪽이 이 값을 넘으면 멈춘다
 CAP_USD = 0.30  # 2주차 장부 상한(설계 7절)
 
 
@@ -92,8 +93,10 @@ def read_page(png: bytes, *, effort: str, client) -> PageRead:
     return result
 
 
-def read_to_files(pdf_path: str, pages: list[int], out: Path, *, effort: str, client) -> None:
-    """쪽마다 <쪽 세 자리>.txt와 usage.jsonl 한 줄을 쓴다. 이미 파일이 있는 쪽은 부르지도 덮어쓰지도 않는다."""
+def read_to_files(pdf_path: str, pages: list[int], out: Path, *, effort: str, client,
+                  page_limit_usd: float | None = PAGE_LIMIT_USD) -> bool:
+    """쪽마다 <쪽 세 자리>.txt와 usage.jsonl 한 줄을 쓴다. 이미 파일이 있는 쪽은 부르지도 덮어쓰지도 않는다.
+    처음 부른 쪽의 비용이 page_limit_usd를 넘으면 멈춘다(None이면 보지 않는다). 한 쪽이라도 불렀으면 True."""
     outside = sorted(set(pages) - set(range(1, _page_count(pdf_path) + 1)))
     if outside:
         raise ValueError(f"PDF에 없는 쪽: {', '.join(map(str, outside))}쪽")
@@ -117,9 +120,23 @@ def read_to_files(pdf_path: str, pages: list[int], out: Path, *, effort: str, cl
         with (out / "usage.jsonl").open("a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(row) + "\n")
         print(f"{page}쪽: 토큰 {result.input_tokens}/{result.output_tokens}, {result.ms}ms, {result.cost_usd:.7f}달러")
-        if first and result.cost_usd > PAGE_ESTIMATE_USD * FIRST_PAGE_LIMIT:
-            raise SystemExit(f"첫 쪽 비용이 어림({PAGE_ESTIMATE_USD}달러)의 {FIRST_PAGE_LIMIT}배를 넘어 멈춤")
+        if first and page_limit_usd is not None and result.cost_usd > page_limit_usd:
+            raise SystemExit(f"첫 쪽 비용이 쪽당 상한({page_limit_usd:.7f}달러)을 넘어 멈춤. 이어 읽으려면 사용자 승인이 필요함")
         first = False
+    return not first
+
+
+def page_limit(text: str) -> float:
+    """--page-limit-usd의 값. nan이면 비용을 견줄 수 없어 상한이 없어지므로 여기서 막는다."""
+    value = float(text)
+    if not 0 < value <= CAP_USD:
+        raise ValueError(text)
+    return value
+
+
+def add_page_limit(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--page-limit-usd", type=page_limit, default=PAGE_LIMIT_USD,
+                        help="첫 쪽 비용이 이 값을 넘으면 멈춘다. 사용자가 승인한 값만 넣는다")
 
 
 def parse_pages(text: str) -> list[int]:
@@ -160,10 +177,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--effort", required=True, choices=("none", "low"))
     p.add_argument("--estimate-usd", type=float, required=True, help="장부(docs/평가/photo.md)에 적은 예상 비용")
     p.add_argument("--out", type=Path)
+    add_page_limit(p)
     a = p.parse_args(argv)
     client = checked_client(a.estimate_usd)
     try:
-        read_to_files(a.pdf, parse_pages(a.pages), a.out or page_path(a.doc_id, 1).parent, effort=a.effort, client=client)
+        read_to_files(a.pdf, parse_pages(a.pages), a.out or page_path(a.doc_id, 1).parent, effort=a.effort, client=client,
+                      page_limit_usd=a.page_limit_usd)
     except ValueError as e:
         raise SystemExit(str(e)) from None
 
