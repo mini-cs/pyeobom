@@ -284,3 +284,132 @@ def test_first_new_page_is_checked_when_first_document_is_done(luna):
 def test_pages_and_tools_are_fixed():
     assert len(pc.PAGES) == 12 and pc.PAGES[-1] == ("manual-samsung-wd90h25", 79)
     assert pc.TOOLS == ("luna-none", "luna-low", "kordoc", "tesseract")
+
+
+# ── 더한 PDF 도구(PaddleOCR-VL · OvisOCR3) ──
+@pytest.mark.parametrize("text, expected", [
+    (r"$40^{\circ}\mathrm{C}$ 이하", "40°C 이하"),
+    (r"$0.05 \sim 0.8$ MPa", "0.05 ~ 0.8 MPa"),
+    ("WD90H25AH*", "WD90H25AH*"),
+    ("220 V", "220 V"),
+    ("$ 표시", "$ 표시"),
+    (r"\(40 ^ \circ\) 와 \[600 \times 850\]", "40 ° 와 600 × 850"),
+    ("$$\n3 \\div 2 \\pm 1\n$$", "\n3 ÷ 2 ± 1\n"),
+    (r"$a \le b \leq c \ge d \geq e$", "a ≤ b ≤ c ≥ d ≥ e"),
+    (r"$1 \rightarrow 2 \to 3 \cdot 4 \%$", "1 → 2 → 3 · 4 %"),
+    (r"$\text{최대} \; 5 \, \mathbf{kg} \quad x_{1}^{2}$", "최대   5   kg   x12"),
+    (r"$\left(1\right) \top$", r"\left(1\right) \top"),  # \le와 \to가 다른 명령의 앞부분을 바꾸지 않는다
+    (r"밖의 \times 와 x_1 {그대로}", r"밖의 \times 와 x_1 {그대로}"),
+    ("5 $\n6 $", "5 $\n6 $"),  # 줄을 넘어 짝짓지 않는다
+])
+def test_formula_to_plain(text, expected):
+    assert pc.formula_to_plain(text) == expected
+
+
+def test_new_tools_change_formula_then_markdown():
+    text = "# $40^{\\circ}\\mathrm{C}$\n<table><tr><td>코드</td><td>$4 \\times 5$</td></tr></table>"
+    for tool in ("paddleocr-vl", "ovisocr3"):
+        assert pc.to_plain(tool, text).split() == ["40°C", "코드", "4", "×", "5"]
+    assert "\\circ" in pc.to_plain("kordoc", text)
+
+
+@pytest.fixture
+def script(places, monkeypatch):
+    """도구의 가상환경 대신 결과 파일을 쓰는 가짜. skip에 든 그림은 읽지 못한 쪽이다."""
+    state = SimpleNamespace(calls=[], skip=set(), code=0)
+    monkeypatch.setattr(pc, "REST", [("manual-x", 6), ("manual-z", 1)])
+    monkeypatch.setattr(pc, "pdf_path", lambda doc_id: doc_id)
+    monkeypatch.setattr(pc, "render_page", lambda pdf, page: f"{pdf} {page}".encode())
+    python = pc.OUT / "venv" / "ovisocr3" / "Scripts" / "python.exe"
+    python.parent.mkdir(parents=True)
+    python.write_text("")
+
+    def run(command, **kwargs):
+        state.calls.append(command)
+        result, pngs = command[2], command[3:]
+        rows = [{"file": p, "text": f"# 글 {i}\n$4 \\times 5$", "ms": 10 + i} for i, p in enumerate(pngs) if p not in state.skip]
+        with open(result, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(r) + "\n" for r in rows)
+        return SimpleNamespace(returncode=state.code, stdout="도구의 기록 {\"file\": 1}")
+    monkeypatch.setattr(pc.subprocess, "run", run)
+    pc.main(["render"])
+    return state
+
+
+def test_run_script_tool_reads_result_file_once(script):
+    pc.main(["run", "ovisocr3"])
+    [command] = script.calls
+    assert command[0] == str(pc.OUT / "venv" / "ovisocr3" / "Scripts" / "python.exe")
+    assert command[1].replace("\\", "/").endswith("experiments/photo_read/run_ovisocr3.py")
+    assert command[3:] == [str(pc.png_path(d, p)) for d, p in pc.PAGES]
+    assert pc.output_path("ovisocr3", "manual-y", 79).read_text(encoding="utf-8") == "글 1\n4 × 5"
+    raw = pc.OUT / "compare" / "raw" / "ovisocr3" / "manual-y" / "079.md"
+    assert raw.read_text(encoding="utf-8") == "# 글 1\n$4 \\times 5$"  # 바꾸기 전의 글
+    usage = (pc.output_path("ovisocr3", "manual-y", 79).parent / "usage.jsonl").read_text(encoding="utf-8")
+    assert json.loads(usage) == {"page": 79, "ms": 11, "cost_usd": 0}
+    with pytest.raises(SystemExit, match="이미"):
+        pc.main(["run", "ovisocr3"])
+    assert len(script.calls) == 1
+
+
+def test_run_script_tool_names_missing_page_and_does_not_retry(script):
+    script.skip, script.code = {str(pc.png_path("manual-y", 79))}, 1
+    with pytest.raises(SystemExit, match="manual-y 79쪽"):
+        pc.main(["run", "ovisocr3"])
+    assert pc.output_path("ovisocr3", "manual-x", 5).exists() and not pc.output_path("ovisocr3", "manual-y", 79).exists()
+    with pytest.raises(SystemExit, match="이미"):
+        pc.main(["run", "ovisocr3"])
+
+
+def test_run_script_tool_needs_its_environment(script):
+    with pytest.raises(SystemExit, match="가상환경"):
+        pc.main(["run", "paddleocr-vl"])
+    assert script.calls == []
+
+
+def test_rest_reads_other_pages_and_copies_compared_ones(script):
+    with pytest.raises(SystemExit, match="79쪽"):  # 비교 출력이 다 있어야 한다
+        pc.main(["rest", "ovisocr3"])
+    pc.main(["run", "ovisocr3"])
+    pc.main(["rest", "ovisocr3"])
+    read = pc.OUT / "read" / "ovisocr3"
+    assert sorted(p.relative_to(read).as_posix() for p in read.rglob("*.txt")) == [
+        "manual-x/005.txt", "manual-x/006.txt", "manual-y/079.txt", "manual-z/001.txt"]
+    assert script.calls[1][3:] == [str(pc.png_path("manual-x", 6)), str(pc.png_path("manual-z", 1))]
+    assert pc.png_path("manual-z", 1).read_bytes() == b"manual-z 1"
+    assert (read / "manual-y" / "079.txt").read_bytes() == pc.output_path("ovisocr3", "manual-y", 79).read_bytes()
+    with pytest.raises(SystemExit, match="이미"):
+        pc.main(["rest", "ovisocr3"])
+    assert len(script.calls) == 2
+
+
+def test_rest_keeps_going_without_failed_page(script, capsys):
+    pc.main(["run", "ovisocr3"])
+    script.skip = {str(pc.png_path("manual-x", 6))}
+    pc.main(["rest", "ovisocr3"])
+    assert "manual-x 6쪽" in capsys.readouterr().out
+    assert (pc.OUT / "read" / "ovisocr3" / "manual-z" / "001.txt").exists()
+    assert not (pc.OUT / "read" / "ovisocr3" / "manual-x" / "006.txt").exists()
+
+
+def test_score_with_tools_and_heading(script):
+    pc.main(["score"])
+    before = pc.REPORT.read_text(encoding="utf-8")
+    pc.main(["run", "ovisocr3"])
+    pc.main(["score", "--tools", "ovisocr3", "--heading", "## 더한 도구"])
+    report = pc.REPORT.read_text(encoding="utf-8")
+    added = report.removeprefix(before)
+    assert report.startswith(before) and added.lstrip().startswith("## 더한 도구\n")
+    assert "| ovisocr3 | manual-y | 79 |" in added and "kordoc" not in added and "출력 없음" not in added
+    assert (pc.OUT / "compare" / "extra-ovisocr3.md").exists()
+    with pytest.raises(SystemExit):  # 같은 제목이 이미 있다
+        pc.main(["score", "--tools", "ovisocr3", "--heading", "## 더한 도구"])
+    for lone in (["--tools", "ovisocr3"], ["--heading", "## 다른 제목"]):
+        with pytest.raises(SystemExit):
+            pc.main(["score", *lone])
+    assert pc.REPORT.read_text(encoding="utf-8") == report
+
+
+def test_rest_pages_are_fixed():
+    assert len(pc.REST) == 43 and len(set(pc.REST) | set(pc.PAGES)) == 55
+    assert pc.REST[-2:] == [("manual-samsung-wd90h25", 80), ("manual-lg-sq06fa1wds", 1)]
