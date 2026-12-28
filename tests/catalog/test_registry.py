@@ -49,5 +49,5 @@ def test_diagnostic_refs_point_to_manual_pages():
     assert all(re.fullmatch(r"manual:\d+", r) for rs in refs.values() for r in rs)
     assert refs == {"washer-samsung-wd90h25": [], "washer-lg-fx25": ["manual:54"],
                     "aircon-lg-sq06fa1wds": ["manual:34", "manual:49"],
-                    "washer-samsung-ww90t": ["manual:47", "manual:48"],   # 점검문자 표 두 쪽(v4.2 1단계 계획 Task 6)
+                    "washer-samsung-ww90t": [],   # 점검문자 표는 진단하는 방법이 아니라 넣지 않음(결정기록 019, 2026-12-28)
                     "washer-lg-fx21wnc": ["manual:50"]}   # 결정기록 019, FX21은 FX25와 같은 "고장 진단하기" 쪽(사용자 결정 2026-11-27)
