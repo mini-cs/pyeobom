@@ -150,3 +150,40 @@
 - **쓸 곳:** 55쪽을 원문과 대조할 때 셋째 · 넷째 읽은 글로 견준다. luna 둘이 똑같이 틀린 곳(12쪽에서 4곳)을 찾기 위해서다.
 - **한계:** 이 12쪽에서 luna가 어디를 틀렸는지 이미 본 뒤에 도구를 더했다. 도구를 더한 까닭은 공개 시험의 한국어 점수(PaddleOCR-VL-1.8을 만든 팀의 논문 arXiv 2612.04209 표 16, OvisOCR3 94.04 · PaddleOCR-VL-1.8 93.95. 채팅 Claude가 확인)이고, 그 표에 luna는 없다.
 - **수식 표기 규칙의 한계**(비교 12쪽을 돌리기 전, 코드 검토에서 지어낸 글로 찾음): 정한 목록에 없는 표기는 바꾸지 않는다. 수식 안의 `~`(LaTeX의 빈칸)와 `^{\circ}` 뒤의 빈칸이 남아, `$5 \mathrm{~kg}$`이나 `$40^{\circ} \mathrm{C}$`처럼 낸 값은 맞게 읽었어도 틀림으로 센다. `\frac`, `\left( \right)`도 그대로 남는다. 두 도구가 이런 표기를 내는지는 확인하지 못했다. 바꾸기 전의 글은 `measure/out/photo/compare/raw/`에 남긴다.
+  - (이어 적음) 비교 12쪽에서 두 도구가 낸 글에는 `$`와 역슬래시가 하나도 없었다. 이 한계는 아래 결과에 영향을 주지 않았다.
+
+## 더한 PDF 도구 비교 결과(무료 둘)
+
+| 도구 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 | 숫자 · 단위 | 코드 · 모델명 | 정답에 없는 줄 후보 | 쪽당 시간(ms) | 쪽당 비용(달러) |
+|---|---|---|---|---|---|---|---|
+| paddleocr-vl | 0.0184 | 140/178 (78.7%) | 136/169 | 4/9 | 0 | 57405 | 0.0000000 |
+| ovisocr3 | 0.0145 | 151/178 (84.8%) | 147/169 | 4/9 | 4 | 55789 | 0.0000000 |
+
+쪽마다 값:
+
+| 도구 | 문서 | 쪽 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 |
+|---|---|---|---|---|
+| paddleocr-vl | manual-samsung-ww90t | 5 | 0.0025 | 0/0 |
+| paddleocr-vl | manual-samsung-ww90t | 12 | 0.0342 | 6/13 |
+| paddleocr-vl | manual-samsung-ww90t | 14 | 0.0197 | 0/0 |
+| paddleocr-vl | manual-samsung-ww90t | 23 | 0.1436 | 6/22 |
+| paddleocr-vl | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| paddleocr-vl | manual-samsung-ww90t | 35 | 0.0426 | 11/20 |
+| paddleocr-vl | manual-samsung-ww90t | 42 | 0.0160 | 4/4 |
+| paddleocr-vl | manual-samsung-ww90t | 46 | 0.0027 | 5/5 |
+| paddleocr-vl | manual-samsung-ww90t | 47 | 0.0170 | 6/10 |
+| paddleocr-vl | manual-samsung-ww90t | 49 | 0.0050 | 28/30 |
+| paddleocr-vl | manual-samsung-ww90t | 51 | 0.0043 | 22/22 |
+| paddleocr-vl | manual-samsung-wd90h25 | 79 | 0.0150 | 42/42 |
+| ovisocr3 | manual-samsung-ww90t | 5 | 0.0062 | 0/0 |
+| ovisocr3 | manual-samsung-ww90t | 12 | 0.0494 | 6/13 |
+| ovisocr3 | manual-samsung-ww90t | 14 | 0.0263 | 0/0 |
+| ovisocr3 | manual-samsung-ww90t | 23 | 0.1486 | 6/22 |
+| ovisocr3 | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| ovisocr3 | manual-samsung-ww90t | 35 | 0.0064 | 20/20 |
+| ovisocr3 | manual-samsung-ww90t | 42 | 0.0160 | 4/4 |
+| ovisocr3 | manual-samsung-ww90t | 46 | 0.0094 | 5/5 |
+| ovisocr3 | manual-samsung-ww90t | 47 | 0.0212 | 6/10 |
+| ovisocr3 | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| ovisocr3 | manual-samsung-ww90t | 51 | 0.0021 | 22/22 |
+| ovisocr3 | manual-samsung-wd90h25 | 79 | 0.0010 | 42/42 |
