@@ -121,6 +121,13 @@ def test_llamaparse_v2_only_adds_the_prompt(web):
     assert v2 == default | {"agentic_options": {"custom_prompt": prompt}} and prompt.startswith("Transcribe only")
 
 
+def test_llamaparse_strict_sends_the_same_prompt_as_luna(web):
+    from ingest.page_reader import prompt_text
+    web.replies = [reply(200, {"id": "pjb-1"}), reply(200, LLAMA_OK)]
+    assert web.read("llamaparse-strict").text == "# 제목"
+    assert _llama_config(web.requests[0]) == page_api.LLAMA_CONFIG | {"agentic_options": {"custom_prompt": prompt_text("read_page_v2")}}
+
+
 def test_changed_llamaparse_prompt_sends_nothing(web, monkeypatch, tmp_path):
     changed = tmp_path / "prompt.txt"
     changed.write_text("바뀐 요청문", encoding="utf-8")
@@ -294,7 +301,7 @@ def test_redirect_is_not_followed(web):
 
 @pytest.mark.parametrize("tool, name", [("upstage-parse", "UPSTAGE_API_KEY"), ("azure-layout", "AZURE_DOCINTEL_ENDPOINT"),
                                         ("azure-layout", "AZURE_DOCINTEL_KEY"), ("llamaparse", "LLAMA_CLOUD_API_KEY"),
-                                        ("llamaparse-v2", "LLAMA_CLOUD_API_KEY"), ("gemini-hydrogen", "GEMINI_API_KEY")])
+                                        ("llamaparse-v2", "LLAMA_CLOUD_API_KEY"), ("llamaparse-strict", "LLAMA_CLOUD_API_KEY"), ("gemini-hydrogen", "GEMINI_API_KEY")])
 def test_missing_key_sends_nothing(web, tool, name):
     with pytest.raises(SystemExit, match=name) as e:
         web.read(tool, {**ENV, name: ""})
@@ -302,4 +309,5 @@ def test_missing_key_sends_nothing(web, tool, name):
 
 
 def test_tools_are_fixed():
-    assert API_TOOLS == ("upstage-parse", "azure-layout", "llamaparse", "gemini-hydrogen", "llamaparse-default", "llamaparse-v2")
+    assert API_TOOLS == ("upstage-parse", "azure-layout", "llamaparse", "gemini-hydrogen", "llamaparse-default", "llamaparse-v2",
+                         "llamaparse-strict")

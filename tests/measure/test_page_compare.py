@@ -496,14 +496,16 @@ def test_second_pages_and_tools_are_fixed():
     assert [p for _, p in pc.SECOND_PAGES] == [4, 6, 8, 18, 20, 22, 30, 31, 34, 36, 44, 48]
     assert {d for d, _ in pc.SECOND_PAGES} == {"manual-samsung-ww90t"} and not set(pc.SECOND_PAGES) & set(pc.PAGES)
     assert pc.SECOND_TOOLS == ("luna-low-v1", "luna-low-v2", "llamaparse-default", "llamaparse-v2")
-    for tool in ("terra-low", "gemini-hydrogen", "claude-opus", "upstage-parse", "luna-low"):
+    for tool in ("terra-low", "gemini-hydrogen", "claude-opus", "upstage-parse", "luna-low",
+                 "terra-low-strict", "luna-low-strict", "llamaparse-strict", "claude-opus-strict"):
         assert pc.pages_of(tool) == pc.PAGES
     assert all(pc.pages_of(tool) == pc.SECOND_PAGES for tool in pc.SECOND_TOOLS)
 
 
 @pytest.mark.parametrize("tool, chosen", [
     ("luna-none", ("none", "gpt-6-luna", "read_page_v1")), ("luna-low", ("low", "gpt-6-luna", "read_page_v1")),
-    ("terra-low", ("low", "gpt-6.1-terra", "read_page_v1")), ("luna-low-v2", ("low", "gpt-6-luna", "read_page_v2"))])
+    ("terra-low", ("low", "gpt-6.1-terra", "read_page_v1")), ("luna-low-v2", ("low", "gpt-6-luna", "read_page_v2")),
+    ("terra-low-strict", ("low", "gpt-6.1-terra", "read_page_v2")), ("luna-low-strict", ("low", "gpt-6-luna", "read_page_v2"))])
 def test_openai_tools_choose_model_and_prompt(luna, monkeypatch, tool, chosen):
     monkeypatch.setattr(pc, "SECOND_PAGES", [("manual-y", 2)])
     pc.main(["run", tool, "--estimate-usd", "0.01", "--page-limit-usd", "0.01"])
@@ -519,22 +521,24 @@ def test_unread_openai_page_does_not_stop_the_run(luna):
         pc.main(["run", "terra-low", "--estimate-usd", "0.01"])
 
 
-@pytest.mark.parametrize("tool", ["claude-opus", "luna-low-v1"])
+@pytest.mark.parametrize("tool", ["claude-opus", "claude-opus-strict", "luna-low-v1"])
 def test_given_texts_are_only_scored(places, tool):
+    assert tool in pc.GIVEN_TOOLS
     with pytest.raises(SystemExit):
         pc.main(["run", tool])
 
 
-def test_text_without_usage_is_scored(places):
+@pytest.mark.parametrize("tool", ["claude-opus", "claude-opus-strict"])
+def test_text_without_usage_is_scored(places, tool):
     for doc_id, page in pc.PAGES:
-        path = pc.output_path("claude-opus", doc_id, page)
+        path = pc.output_path(tool, doc_id, page)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"세탁 {page}분\n코드 4C\n", encoding="utf-8")
-    pc.output_path("claude-opus", "manual-y", 79).write_text("", encoding="utf-8")
-    pc.main(["score", "--tools", "claude-opus", "--heading", "## 더 잰 도구"])
+    pc.output_path(tool, "manual-y", 79).write_text("", encoding="utf-8")
+    pc.main(["score", "--tools", tool, "--heading", "## 더 잰 도구"])
     report = pc.REPORT.read_text(encoding="utf-8")
-    assert "| claude-opus | 0.5294 | 2/4 (50.0%) | 1/2 | 1/2 | 0 | - | - |" in report  # 시간과 비용은 비교하지 않는다
-    assert "- claude-opus: 못 읽은 쪽 manual-y 79쪽" in report
+    assert f"| {tool} | 0.5294 | 2/4 (50.0%) | 1/2 | 1/2 | 0 | - | - |" in report  # 시간과 비용은 비교하지 않는다
+    assert f"- {tool}: 못 읽은 쪽 manual-y 79쪽" in report
 
 
 def test_second_tools_are_scored_with_corrected_texts(places, monkeypatch):
