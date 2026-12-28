@@ -289,4 +289,7 @@
 | `photo-gap-blind-sheet.md` | 10 | 19 | `d868bee10ff9810821716fba3ece0fb7386c558d18d882e33c566926af1d0bbd` | `f156137994e0061601df4473cbe034ec25a655c4a0cb345b7521b82a2b106c17` |
 | `photo-copy-blind-sheet.md` | 30 | 53 | `77c01fafb2d76abcd0e3b32eca28b5dc4fceb6668a160f7459e4635d96f5c442` | `d841fe9ce2a84f04a9ae5654a27653219fb4e549c4f910a23c0c08d467de6fe8` |
 
+- **판정 파일(대응표를 열기 전, 2026-12-28):** 사용자가 답이 어느 방법, 어느 회차인지 모르는 채 직접 판정했다. 대응표 둘의 해시는 판정 뒤에도 위 표와 같다. 파일은 git 밖 `measure/out/photo/`에 있다.
+  - `photo-gap-verdicts.txt`(답 19개) SHA-256 `6cfa17b04c07e83453f9bb8cdce1a740bd1799a86291cfe2e94937b0b396dbb4`
+  - `photo-copy-verdicts.txt`(답 53개) SHA-256 `7efb93ea58ccce929a63a48ece69ab65025dc7d414cc5cea0b5b985078f37c49`
 - **한계:** 30문항 두 번은 첫 답만 잰다. 되묻기로 다시 답한 것은 운영 주소와 운영 조각을 쓰므로 복사본으로 재지 않고, 운영 조각을 바꾼 뒤 확인(장부 12번)에서 본다.
