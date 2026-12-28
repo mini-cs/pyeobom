@@ -130,12 +130,23 @@ def _read_backup(path: Path, sha256: str) -> list[tuple]:
     return [tuple(json.loads(line)[c] for c in COLUMNS) for line in data.decode("utf-8").split("\n") if line]
 
 
+def _check_measured(conn, new: list[NewChunk]) -> None:
+    """복사본에서 잰 새 조각이 지금 넣을 새 조각과 같은지. 임베딩은 글자 모양이 다를 수 있어 DB에서 벡터로 견준다."""
+    rows = conn.execute("SELECT id, doc_id, page, content FROM bundle_chunks WHERE bundle = %s AND id >= %s ORDER BY id",
+                        (BUNDLE, MANUAL_ID_BASE)).fetchall()
+    same = [tuple(r[1:]) for r in rows] == [(c.doc_id, c.page, c.content) for c in new]
+    if not same or any(conn.execute("SELECT count(*) FROM bundle_chunks WHERE bundle = %s AND id = %s AND embedding = %s::vector",
+                                    (BUNDLE, r[0], c.embedding)).fetchone()[0] != 1 for r, c in zip(rows, new)):
+        raise SystemExit("복사본에서 잰 조각이 없거나 새 조각과 달라 멈춤")
+
+
 def apply_new(conn, new: list[NewChunk], backup_path: Path, sha256: str) -> dict:
-    """대상 쪽의 지금 행이 백업과 같을 때만 지우고 새 조각을 넣는다. 어디서든 어긋나면 하나도 바뀌지 않는다."""
+    """새 조각이 복사본에서 잰 것과 같고 대상 쪽의 지금 행이 백업과 같을 때만 지우고 넣는다. 어디서든 어긋나면 하나도 바뀌지 않는다."""
     _check_new(new)
     old = _read_backup(backup_path, sha256)
     conn.commit()
     with conn.transaction():
+        _check_measured(conn, new)
         now = conn.execute(TARGET_ROWS_SQL + " FOR UPDATE", _target_params()).fetchall()
         if [tuple(r) for r in now] != old:
             raise SystemExit("대상 쪽의 운영 조각이 백업과 달라 멈춤")
