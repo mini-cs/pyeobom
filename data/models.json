@@ -65,5 +65,23 @@
     "diagnostic_refs": [
       "manual:50"
     ]
+  },
+  {
+    "id": "washer-samsung-ww90t",
+    "brand": "삼성",
+    "appliance": "washer",
+    "model_name": "WW90T3000KW / WW90T3100KW",
+    "display_name": "삼성 드럼세탁기 (WW90T3000KW·WW90T3100KW)",
+    "name": "삼성 드럼세탁기",
+    "model_codes": [
+      "WW90T3000KW",
+      "WW90T3100KW"
+    ],
+    "official_url": "https://www.samsungsvc.co.kr/download",
+    "model_name_hint": "제품에 붙은 라벨(옆면·뒷면 등)에서 모델명을 확인하세요. 위치는 제품마다 달라요",
+    "diagnostic_refs": [
+      "manual:47",
+      "manual:48"
+    ]
   }
 ]

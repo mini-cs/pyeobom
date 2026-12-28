@@ -2,20 +2,22 @@
   "_note": "브랜드별 에러 코드 목록(결정기록 027). 우리 문서(설명서·에러 가이드 조각)에서 코드 후보를 뽑아 문맥으로 확인한 것만 넣었다. 코드는 extract_code_tokens와 같이 대문자·공백 없이. 출처: manual-<문서>:<쪽> 또는 가이드 문서 id. LG 에어컨 가이드는 'CH05, 53, …'처럼 숫자만 적은 코드를 CH 코드로 넣었다",
   "codes": {
     "samsung": {
-      "4C": ["guide-samsung-drum-4c"],
+      "4C": ["guide-samsung-drum-4c", "manual-samsung-ww90t:47"],
       "4E": ["guide-samsung-drum-4c"],
-      "5C": ["guide-samsung-drum-5c", "manual-samsung-wd90h25:7", "manual-samsung-wd90h25:55"],
+      "5C": ["guide-samsung-drum-5c", "manual-samsung-wd90h25:7", "manual-samsung-wd90h25:55", "manual-samsung-ww90t:6", "manual-samsung-ww90t:48"],
       "SC": ["guide-samsung-drum-5c"],
-      "5E": ["guide-samsung-drum-5c"],
+      "5E": ["guide-samsung-drum-5c", "manual-samsung-ww90t:6"],
       "SE": ["guide-samsung-drum-5c"],
-      "HC": ["guide-samsung-drum-hc"],
+      "HC": ["guide-samsung-drum-hc", "manual-samsung-ww90t:48"],
       "HE": ["guide-samsung-drum-hc"],
-      "LC": ["guide-samsung-drum-lc"],
+      "LC": ["guide-samsung-drum-lc", "manual-samsung-ww90t:47"],
       "LE": ["guide-samsung-drum-lc"],
-      "FC": ["guide-samsung-drum-fc"],
+      "FC": ["guide-samsung-drum-fc", "manual-samsung-ww90t:47"],
       "FE": ["guide-samsung-drum-fc"],
-      "OC": ["guide-samsung-drum-oc"],
-      "OF": ["guide-samsung-drum-oc"]
+      "OC": ["guide-samsung-drum-oc", "manual-samsung-ww90t:48"],
+      "OF": ["guide-samsung-drum-oc"],
+      "DC": ["manual-samsung-ww90t:47"],
+      "UB": ["manual-samsung-ww90t:48"]
     },
     "lg": {
       "OE": ["manual-lg-fx25:41", "guide-lg-drum-errors", "manual-lg-fx21wnc:37"],

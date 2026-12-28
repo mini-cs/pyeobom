@@ -19,4 +19,8 @@ export const EXAMPLES = {
     { "question": "통살균은 어떻게 해요?", "hint": "세탁조 관리 방법" },
     { "question": "세탁기가 심하게 흔들려요", "hint": "원인과 해결 방법" },
   ],
+  "washer-samsung-ww90t": [
+    { "question": "통세척은 어떻게 해요?", "hint": "세탁조 관리 방법" },
+    { "question": "탈수할 때 소리가 너무 커요", "hint": "원인과 해결 방법" },
+  ],
 };

@@ -128,5 +128,15 @@
     "model_ids": ["washer-lg-fx21wnc"],
     "file": "data/manuals/WM_KOR_MFL71792820_06_251204_00_OM_WEB.pdf",
     "fetched_at": "2026-11-27"
+  },
+  {
+    "id": "manual-samsung-ww90t",
+    "doc_type": "manual",
+    "title": "삼성 세탁기 사용설명서",
+    "source_url": "https://www.samsungsvc.co.kr/download",
+    "scope_note": "모델 전용 — 표지 모델명 WW90T3000KW/WW90T3100KW",
+    "model_ids": ["washer-samsung-ww90t"],
+    "file": "data/manuals/WW90T3000KW_WW90T3100KW_2026-04-09.pdf",
+    "fetched_at": "2026-10-28"
   }
 ]
