@@ -1,26 +1,37 @@
-"""키가 필요한 PDF 도구 셋에 쪽 그림 한 장을 보내 마크다운을 받는다(사진으로 묻기 1단계 측정 전용).
+"""키가 필요한 도구에 쪽 그림 한 장을 보내 글을 받는다(사진으로 묻기 1단계 측정 전용).
 
 키는 로컬 .env에만 있다. 오류 글에는 도구 이름 · 상태 코드 · 오류 종류만 적는다(키, 머리글, 주소, 응답 본문은 적지 않음).
-설정은 docs/평가/photo.md의 "키가 필요한 PDF 도구: 재기 전에 정한 것"에 고정했다.
+설정은 docs/평가/photo.md의 "키가 필요한 PDF 도구: 재기 전에 정한 것"과 "도구를 더 재기 전에 정한 것"에 고정했다.
 """
 import base64
+import hashlib
 import json
 import math
+import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 
-API_TOOLS = ("upstage-parse", "azure-layout", "llamaparse")
+from ingest.page_reader import prompt_text
+
+API_TOOLS = ("upstage-parse", "azure-layout", "llamaparse", "gemini-hydrogen", "llamaparse-default", "llamaparse-v2")
 KEYS = {"upstage-parse": ("UPSTAGE_API_KEY",), "azure-layout": ("AZURE_DOCINTEL_ENDPOINT", "AZURE_DOCINTEL_KEY"),
-        "llamaparse": ("LLAMA_CLOUD_API_KEY",)}
+        "llamaparse": ("LLAMA_CLOUD_API_KEY",), "llamaparse-default": ("LLAMA_CLOUD_API_KEY",),
+        "llamaparse-v2": ("LLAMA_CLOUD_API_KEY",), "gemini-hydrogen": ("GEMINI_API_KEY",)}
 UPSTAGE_URL = "https://api.upstage.ai/v1/document-digitization"
 UPSTAGE_PAGE_USD = 0.005  # 2026-11-16 ~ 2027-02-16의 값, 부가세 별도
 LLAMA_URL = "https://api.cloud.llamaindex.ai/api/v2/parse"
 LLAMA_CONFIG = {"tier": "agentic", "version": "2026-12-07", "disable_cache": True,
                 "processing_options": {"ocr_parameters": {"languages": ["ko", "en"]}}}
+LLAMA_PROMPT_PATH = Path(__file__).parent / "prompts" / "llamaparse_prompt_v2.txt"
+LLAMA_PROMPT_SHA256 = "c8928c7d1e4c587d58de43a2d0a1d2924402dbf5356d10612e4391069f4d8284"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent"
+GEMINI_CONFIG = {"thinkingConfig": {"thinkingLevel": "low"}, "mediaResolution": "MEDIA_RESOLUTION_HIGH", "maxOutputTokens": 12000}
+DAY_LIMIT = "하루 한도(HTTP 429)"
 AZURE_HOSTS = (".cognitive.microsoft.com", ".cognitiveservices.azure.com")
 PAGE_SECONDS, POLL_SECONDS, MAX_SLEEP = 180, 2, 60
 RETRY_SECONDS = (2, 5, 13)
@@ -45,7 +56,11 @@ def _wait_seconds(response: httpx.Response | None, default: float) -> float:
     try:
         seconds = float(response.headers["Retry-After"])
     except (AttributeError, KeyError, ValueError):  # 응답이 없음, 머리글이 없음, 날짜로 적음
-        return default
+        # Google은 기다릴 시간을 머리글이 아니라 429 본문의 RetryInfo에 적는다
+        told = re.search(r'"retryDelay":\s*"(\d+(?:\.\d+)?)s"', response.text) if response is not None and response.status_code == 429 else None
+        if not told:
+            return default
+        seconds = float(told[1])
     return min(seconds, MAX_SLEEP) if math.isfinite(seconds) and seconds >= 0 else default
 
 
@@ -75,6 +90,8 @@ class _Page:
                     return response
                 if response.status_code in (401, 402, 403):
                     raise SystemExit(f"{self.tool}: {kind}(인증 · 결제 오류라 다시 하지 않음)")
+                if response.status_code == 429 and "PerDay" in response.text:
+                    raise PageApiError(self.tool, DAY_LIMIT)
                 if response.status_code != 429 and response.status_code < 500:
                     break
             if pause is None:
@@ -145,9 +162,33 @@ def _azure(page: _Page, png: bytes, endpoint: str) -> ApiPage:
     return ApiPage(text, 0, {k: body["analyzeResult"].get(k) for k in ("modelId", "apiVersion")})
 
 
+def _llama_config(tool: str) -> dict:
+    if tool != "llamaparse-v2":
+        return LLAMA_CONFIG
+    data = LLAMA_PROMPT_PATH.read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(data).hexdigest() != LLAMA_PROMPT_SHA256:
+        raise SystemExit("요청문 해시가 적어 둔 값과 다름")
+    return LLAMA_CONFIG | {"agentic_options": {"custom_prompt": data.decode("utf-8")}}
+
+
+def _gemini(page: _Page, png: bytes) -> ApiPage:
+    """끝까지 오지 않은 응답(finishReason이 STOP이 아님)은 못 읽은 쪽이라 글을 비운다."""
+    image = {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(png).decode()}}
+    body = page.json(page.send("POST", GEMINI_URL, json={
+        "systemInstruction": {"parts": [{"text": prompt_text("read_page_v1")}]},
+        "contents": [{"role": "user", "parts": [image]}], "generationConfig": GEMINI_CONFIG}))
+    first = (body.get("candidates") or [{}])[0]
+    finish = page.pick(body, lambda b: first.get("finishReason") or b["promptFeedback"]["blockReason"])
+    parts = (first.get("content") or {}).get("parts") or []
+    usage = body.get("usageMetadata") or {}
+    return ApiPage("".join(p.get("text", "") for p in parts if not p.get("thought")) if finish == "STOP" else "", 0,
+                   {"model": body.get("modelVersion"), "finish": finish, "input_tokens": usage.get("promptTokenCount"),
+                    "output_tokens": usage.get("candidatesTokenCount"), "thinking_tokens": usage.get("thoughtsTokenCount")})
+
+
 def _llamaparse(page: _Page, png: bytes) -> ApiPage:
     created = page.json(page.send("POST", f"{LLAMA_URL}/upload", files={"file": ("page.png", png, "image/png")},
-                                  data={"configuration": json.dumps(LLAMA_CONFIG)}))
+                                  data={"configuration": json.dumps(_llama_config(page.tool))}))
     job_id = page.pick(created, lambda b: b["id"])
     # credits는 expand에 usage가 있어야 오고, 끝난 직후에는 비어 있을 수 있다(공식 문서)
     body = page.poll(f"{LLAMA_URL}/{quote(job_id, safe='')}?expand=markdown_full,usage", lambda b: b["job"]["status"],
@@ -161,8 +202,9 @@ def read_page_markdown(tool: str, png: bytes, *, client: httpx.Client, env: Mapp
     if missing := [name for name in KEYS[tool] if not env.get(name)]:
         raise SystemExit(f"{tool}: 키가 없음(.env): {', '.join(missing)}")
     key = env[KEYS[tool][-1]]
-    headers = {"Ocp-Apim-Subscription-Key": key} if tool == "azure-layout" else {"Authorization": f"Bearer {key}"}
+    headers = {"azure-layout": {"Ocp-Apim-Subscription-Key": key}, "gemini-hydrogen": {"x-goog-api-key": key}}.get(
+        tool, {"Authorization": f"Bearer {key}"})
     page = _Page(tool, client, headers, sleep)
     if tool == "azure-layout":
         return _azure(page, png, env["AZURE_DOCINTEL_ENDPOINT"])
-    return _upstage(page, png) if tool == "upstage-parse" else _llamaparse(page, png)
+    return {"upstage-parse": _upstage, "gemini-hydrogen": _gemini}.get(tool, _llamaparse)(page, png)

@@ -533,7 +533,7 @@ def test_text_without_usage_is_scored(places):
     pc.output_path("claude-opus", "manual-y", 79).write_text("", encoding="utf-8")
     pc.main(["score", "--tools", "claude-opus", "--heading", "## 더 잰 도구"])
     report = pc.REPORT.read_text(encoding="utf-8")
-    assert "| claude-opus | 0.5000 | 2/4 (50.0%) | 1/2 | 1/2 | 0 | - | - |" in report  # 시간과 비용은 비교하지 않는다
+    assert "| claude-opus | 0.5294 | 2/4 (50.0%) | 1/2 | 1/2 | 0 | - | - |" in report  # 시간과 비용은 비교하지 않는다
     assert "- claude-opus: 못 읽은 쪽 manual-y 79쪽" in report
 
 

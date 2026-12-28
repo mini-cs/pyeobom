@@ -351,6 +351,7 @@
 - **쪽 뽑기 확인(Claude Code):** 빈칸을 뺀 글자 수가 200 이상인 쪽은 36쪽이고, 문서와 쪽 순서로 놓고 같은 씨앗으로 뽑으면 위 12쪽이 그대로 나온다.
 - **지어낸 글 세는 법:** 앞의 네 갈래에 하나를 미리 더 정한다. 그림 · 기호 · 표를 말이나 그림 코드로 설명한 줄, 인쇄되지 않은 제목 · 열 이름을 만든 줄은 (가) 지어낸 글이다. 인쇄된 열 이름이나 모델명을 값 앞에 붙인 줄은 (라)다. 원문 줄 안에 끼어든 설명은 줄 수와 따로 센다. 나누는 것은 채팅 Claude가 한다.
 - **미리 아는 한계:** 정답 글은 Claude가 만들어 Claude에게 유리할 수 있다. 고친 글은 luna가 읽은 글을 바탕으로 고친 것이라 시험 2에서는 luna에게 유리할 수 있다. 한 번씩만 돌린다. 도구를 바꿀지는 사용자가 수치를 본 뒤 정한다.
+- **보통 글자로 바꾸기와 못 읽은 쪽(부르기 전, Claude Code 판단):** `upstage-parse`와 `llamaparse` 둘은 앞과 같은 규칙으로 바꾼다. `terra-low` · `gemini-hydrogen` · `claude-opus`는 luna와 같은 요청문(꾸밈 기호를 쓰지 말라고 함)이라 luna처럼 바꾸지 않는다. 못 읽은 쪽은 그 쪽의 글자와 값이 모두 틀린 것으로 세고 표 아래에 적는다.
 - **확인한 공식 문서(2026-12-28, Claude Code):**
   - Gemini: 모델 이름 `gemini-4-hydrogen`과 무료 등급([모델](https://aistudio.google.com/docs/models/gemini-4-hydrogen), [값](https://aistudio.google.com/docs/pricing)). `generateContent`의 `generationConfig` 안에 `thinkingConfig.thinkingLevel`, `mediaResolution`(`MEDIA_RESOLUTION_HIGH`), `maxOutputTokens`([요청 모양](https://ai.google.dev/api/generate-content)). 키는 `x-goog-api-key` 머리글. 무료 등급에 보낸 내용은 제품을 좋게 하는 데 쓰인다고 적혀 있다
   - LlamaParse: 요청문은 설정의 맨 위 칸 `agentic_options.custom_prompt`이고 agentic에서 쓸 수 있다([문서](https://developers.llamaindex.ai/llamaparse/parse/features/custom-instructions/)). 요청문을 주면 "지시를 따르는 범용 모델"을 쓴다고 적혀 있어([단계](https://developers.llamaindex.ai/llamaparse/parse/guides/tiers/)), 기본과 v2의 차이는 요청문 글만의 차이가 아닐 수 있다. 기본 지시에 더해지는지 대신하는지는 문서에서 찾지 못했다
