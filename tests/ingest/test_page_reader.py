@@ -1,0 +1,158 @@
+"""쪽 읽는 도구(사진으로 묻기 1단계 Task 2). 가짜 client로만 시험한다(AI 호출 0, 비용 0)."""
+import base64
+import io
+import json
+from types import SimpleNamespace
+
+import pytest
+from PIL import Image, ImageDraw
+
+from ingest import page_reader
+from ingest.page_reader import PageRead, parse_pages, read_page, read_to_files, render_page
+
+
+def _pdf(tmp_path, sizes=((595, 842),)):
+    images = []
+    for size in sizes:
+        image = Image.new("RGB", size, "white")
+        ImageDraw.Draw(image).text((40, 40), "ABC 123", fill="black")
+        images.append(image)
+    path = tmp_path / "sample.pdf"
+    images[0].save(path, save_all=True, append_images=images[1:])
+    return str(path)
+
+
+def _client(text="읽은 글", status="completed", input_tokens=1000, output_tokens=200, error=None):
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        if error:
+            raise error
+        return SimpleNamespace(status=status, output_text=text,
+                               incomplete_details=SimpleNamespace(reason="max_output_tokens"),
+                               usage=SimpleNamespace(input_tokens=input_tokens, output_tokens=output_tokens))
+    return SimpleNamespace(responses=SimpleNamespace(create=create)), calls
+
+
+# ── 그림 만들기 ──
+def test_render_long_side_is_1856(tmp_path):
+    pdf = _pdf(tmp_path, [(595, 842), (842, 595), (419, 595), (333, 777)])  # 세로·가로·작은 쪽·어중간한 비율
+    for page in (1, 2, 3, 4):
+        image = Image.open(io.BytesIO(render_page(pdf, page)))
+        assert image.format == "PNG" and max(image.size) == 1856, page
+
+
+def test_render_refuses_page_outside_pdf(tmp_path):
+    for page in (0, 2):
+        with pytest.raises(ValueError):
+            render_page(_pdf(tmp_path), page)
+
+
+# ── 요청과 응답 ──
+def test_request_shape():
+    client, calls = _client()
+    result = read_page(b"png-bytes", effort="low", client=client)
+    assert (result.text, result.input_tokens, result.output_tokens) == ("읽은 글", 1000, 200) and result.ms >= 0
+    [sent] = calls
+    assert sent["model"] == "gpt-6-luna" and sent["store"] is False and sent["reasoning"] == {"effort": "low"}
+    assert sent["max_output_tokens"] == 6000
+    system, user = sent["input"]
+    assert system == {"role": "system", "content": page_reader.PROMPT_PATH.read_text(encoding="utf-8")}
+    url = "data:image/png;base64," + base64.b64encode(b"png-bytes").decode()
+    assert user == {"role": "user", "content": [{"type": "input_image", "image_url": url, "detail": "high"}]}
+
+
+def test_cost_uses_same_price_as_stage2():
+    from measure.stage2 import PRICE_IN, PRICE_OUT
+    assert (page_reader.PRICE_IN, page_reader.PRICE_OUT) == (PRICE_IN, PRICE_OUT)
+    assert PageRead("글", 1_000_000, 1_000_000, 1).cost_usd == pytest.approx(0.60)
+
+
+def test_incomplete_response_raises(tmp_path):
+    client, _ = _client(text="반쪽 글", status="incomplete")
+    with pytest.raises(RuntimeError) as e:
+        read_page(b"png", effort="none", client=client)
+    assert "max_output_tokens" in str(e.value) and "반쪽" not in str(e.value)
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit) as stop:
+        read_to_files(_pdf(tmp_path), [1], out, effort="none", client=client)
+    assert "1쪽" in str(stop.value) and "반쪽" not in str(stop.value) and not (out / "001.txt").exists()
+
+
+def test_empty_text_raises():
+    client, _ = _client(text=" \n")
+    with pytest.raises(RuntimeError):
+        read_page(b"png", effort="none", client=client)
+
+
+def test_prompt_hash_matches():
+    assert page_reader.prompt_sha256() == page_reader.PROMPT_SHA256
+
+
+# ── 여러 쪽 읽기 ──
+def test_pages_are_written_with_usage(tmp_path, capsys):
+    client, calls = _client(text="첫 줄\r\n둘째 줄")
+    out = tmp_path / "out"
+    read_to_files(_pdf(tmp_path, [(300, 400)] * 3), [1, 3], out, effort="none", client=client)
+    assert (out / "001.txt").read_bytes() == (out / "003.txt").read_bytes() == "첫 줄\n둘째 줄\n".encode("utf-8")
+    rows = [json.loads(line) for line in (out / "usage.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [r["page"] for r in rows] == [1, 3] and len(calls) == 2
+    assert {"input_tokens", "output_tokens", "ms", "cost_usd"} <= rows[0].keys()
+    assert "줄" not in capsys.readouterr().out  # 화면에는 쪽 번호와 숫자만
+
+
+def test_existing_page_is_not_read_again(tmp_path):
+    client, calls = _client()
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "001.txt").write_bytes("대조해 고친 글\n".encode("utf-8"))
+    read_to_files(_pdf(tmp_path), [1], out, effort="none", client=client)
+    assert calls == [] and (out / "001.txt").read_bytes() == "대조해 고친 글\n".encode("utf-8")
+
+
+def test_first_page_over_estimate_stops(tmp_path):
+    client, calls = _client(input_tokens=6000, output_tokens=2000)  # 0.0016달러 > 0.00105 × 1.5
+    with pytest.raises(SystemExit):
+        read_to_files(_pdf(tmp_path, [(300, 400)] * 2), [1, 2], tmp_path / "out", effort="none", client=client)
+    assert len(calls) == 1 and (tmp_path / "out" / "001.txt").exists()  # 값을 치른 첫 쪽은 남긴다
+
+
+def test_api_error_stops_with_name_only(tmp_path):
+    client, calls = _client(error=ConnectionError("비밀 글"))
+    with pytest.raises(SystemExit) as e:
+        read_to_files(_pdf(tmp_path, [(300, 400)] * 2), [1, 2], tmp_path / "out", effort="none", client=client)
+    assert len(calls) == 1 and "ConnectionError" in str(e.value) and "비밀" not in str(e.value)
+
+
+def test_page_outside_pdf_stops_before_any_call(tmp_path):
+    client, calls = _client()
+    with pytest.raises(ValueError):
+        read_to_files(_pdf(tmp_path), [1, 2], tmp_path / "out", effort="none", client=client)
+    assert calls == []
+
+
+# ── 명령 ──
+def test_parse_pages():
+    assert parse_pages("1-3") == [1, 2, 3] and parse_pages("79,80") == [79, 80] and parse_pages("5") == [5]
+    for bad in ("", "0-2", "3-1", "a", "1-"):
+        with pytest.raises(ValueError):
+            parse_pages(bad)
+
+
+@pytest.mark.parametrize("estimate", ["0", "-1", "nan", "0.31"])
+def test_main_refuses_estimate_outside_budget(monkeypatch, estimate):
+    monkeypatch.setattr(page_reader, "_client", lambda: pytest.fail("client를 만들면 안 됨"))
+    with pytest.raises(SystemExit):
+        page_reader.main(["--doc-id", "manual-x", "--pdf", "x.pdf", "--pages", "1", "--effort", "none",
+                          "--estimate-usd", estimate])
+
+
+def test_main_default_out_is_read_pages_folder(monkeypatch, tmp_path):
+    from ingest import read_pages
+    client, _ = _client()
+    monkeypatch.setattr(page_reader, "_client", lambda: client)
+    monkeypatch.setattr(read_pages, "READ_DIR", tmp_path / "read")
+    page_reader.main(["--doc-id", "manual-x", "--pdf", _pdf(tmp_path), "--pages", "1", "--effort", "none",
+                      "--estimate-usd", "0.002"])
+    assert read_pages.page_path("manual-x", 1).read_bytes() == "읽은 글\n".encode("utf-8")
