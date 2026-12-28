@@ -22,8 +22,8 @@
 | 12 | 운영 조각을 바꾼 뒤 30문항 1회 | 0.0180 | | 통과(열두 줄 합 0.2456) |
 | 13 | `gpt-6.1-terra` 비교 12쪽(시험 1) | 0.0954 | 0.0797070(끝남) | 통과(상한 0.60, 합 0.4632253) |
 | 14 | `gpt-6-luna` 새 요청문 12쪽(시험 2) | 0.0095 | 0.0091408(끝남) | 통과(상한 0.60, 합 0.4632253) |
-| 15 | `gpt-6.1-terra` 더 막은 요청문 12쪽 | 0.0797 | | 통과(상한 0.60, 합 0.5363731) |
-| 16 | `gpt-6-luna` 더 막은 요청문 12쪽 | 0.0095 | | 통과(상한 0.60, 합 0.5363731) |
+| 15 | `gpt-6.1-terra` 더 막은 요청문 12쪽 | 0.0797 | 0.0810930(끝남) | 통과(상한 0.60, 합 0.5363731) |
+| 16 | `gpt-6-luna` 더 막은 요청문 12쪽 | 0.0095 | 0.0102423(끝남) | 통과(상한 0.60, 합 0.5363731) |
 | 합(1~12번) | | 0.2456 | | |
 
 - OpenAI 잔액: 1.80달러, 자동 충전 꺼짐(2026-12-28 12:28 사용자 화면 확인). 상한 0.30을 다 써도 1.50달러가 남는다.
@@ -48,6 +48,7 @@
 - 13번 · 14번을 부르기 전(2026-12-28, 상한 0.60): 실제 누계 0.1005253 + 남은 여섯 줄 0.0928 + 새 두 줄 0.1049 + 사진 비교에 쓸 terra 어림 0.165 = 0.4632253달러. `check_budget(cap_usd=0.60)` 통과. terra의 첫 쪽이 0.0119달러를 넘으면 0.018달러까지는 이어 읽고, 0.018달러를 넘으면 멈춘다. 코드의 `CAP_USD`는 이 지시에서 0.60으로 바꾼다.
   - (이어 적음) 실제 둘의 합 0.0888478달러, 누계 0.1893731달러다. 남은 여섯 줄 0.0928과 사진 비교의 terra 어림 0.165를 더하면 0.4471731달러다. terra의 첫 쪽은 0.0067960달러로 상한에 걸리지 않았다. 가장 비싼 쪽은 WD90H25 79쪽 0.0135610달러다.
 - 15번 · 16번을 부르기 전(2026-12-28, 상한 0.60): 실제 누계 0.1893731 + 남은 여섯 줄 0.0928 + 사진 비교에 쓸 terra 어림 0.165 + 새 두 줄 0.0892 = 0.5363731달러. `check_budget(cap_usd=0.60)` 통과. terra의 첫 쪽이 0.0119달러를 넘으면 0.018달러까지, luna의 첫 쪽이 0.001575달러를 넘으면 0.0025달러까지는 이어 읽고, 그것도 넘으면 멈춘다.
+  - (이어 적음) 실제 둘의 합 0.0913353달러로 예상 0.0892보다 0.0021353 많다. 누계 0.2807084달러, 남은 여섯 줄 0.0928과 사진 비교의 terra 어림 0.165를 더하면 0.5385084달러다(상한 0.60 안). 예상은 v1로 읽은 실제 값이었는데, `read_page_v2`가 더 길어 두 모델 모두 입력 토큰이 41,172에서 42,648로 늘었고 luna는 출력 토큰도 10,844에서 11,955로 늘었다. 첫 쪽은 terra 0.0069190달러, luna 0.0010674달러로 상한에 걸리지 않았다.
 
 ### OpenAI 밖의 비용
 
@@ -59,7 +60,7 @@
 | Upstage Document Parse 시험 1의 12쪽 + 확인용 1쪽(사용자가 받은 무료 크레딧 10달러에서) | 0.143까지 | 0.0715(13쪽 × 0.005 + 부가세 10%, 값 안내로 셈. 청구 화면은 보지 않음) |
 | LlamaParse 시험 2의 12쪽 × 둘(쪽당 10크레딧, 월 무료 크레딧) | 0(240크레딧) | 0(289크레딧: 기본 120 + v2 156 + 확인용 1쪽 13. 요청문을 주면 쪽당 10이 아니라 13크레딧이었음) |
 | Gemini 4 Hydrogen 시험 1의 12쪽 + 확인용 1쪽(무료 등급) | 0 | 0(3쪽 + 확인용 1쪽. 키가 무료 등급인 것은 한도 이름의 `FreeTier`로 확인) |
-| LlamaParse 더 막은 요청문 12쪽 + 확인용 1쪽(쪽당 13크레딧, 월 무료 크레딧) | 0(169크레딧) | |
+| LlamaParse 더 막은 요청문 12쪽 + 확인용 1쪽(쪽당 13크레딧, 월 무료 크레딧) | 0(169크레딧) | 0(169크레딧: 12쪽 156 + 확인용 1쪽 13) |
 
 ## 비교 전에 정한 것
 
@@ -523,3 +524,94 @@
 - `gemini-hydrogen`은 하루 한도 때문에 이번에 넣지 않는다. 읽힌다면 12쪽을 처음부터 `read_page_v2`로 읽혀야 같은 조건이 된다
 - 지어낸 글 세는 법은 "도구를 더 재기 전에 정한 것"과 같다. 나누는 것은 채팅 Claude가 한다
 - **미리 아는 한계:** `read_page_v2`는 바로 이 12쪽에서 본 오류를 보고 고친 요청문이라, 처음 보는 쪽에서보다 좋게 나올 수 있다. 정답 글은 Claude가 만들어 Claude에게 유리할 수 있다. 한 번씩만 돌려서 v1과의 작은 차이는 요청문 덕분이라고 말할 수 없다
+
+## 같은 요청문으로 다시 잰 결과(같은 12쪽)
+
+| 도구 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 | 숫자 · 단위 | 코드 · 모델명 | 정답에 없는 줄 후보 | 쪽당 시간(ms) | 쪽당 비용(달러) |
+|---|---|---|---|---|---|---|---|
+| terra-low-strict | 0.0001 | 178/178 (100.0%) | 169/169 | 9/9 | 76 | 8510 | 0.0067577 |
+| luna-low-strict | 0.0046 | 170/178 (95.5%) | 166/169 | 4/9 | 47 | 5073 | 0.0008535 |
+| llamaparse-strict | 0.0088 | 166/178 (93.3%) | 162/169 | 4/9 | 22 | 7764 | 0.0000000 |
+| claude-opus-strict | 0.0002 | 178/178 (100.0%) | 169/169 | 9/9 | 80 | - | - |
+
+견주는 값(요청문이 다르거나 없던 앞 결과. 앞 절에서 옮겨 적음):
+
+| 도구 | 요청문 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 | 정답에 없는 줄 후보 |
+|---|---|---|---|---|
+| terra-low | v1 | 0.0002 | 178/178 (100.0%) | 75 |
+| luna-low | v1 | 0.0042 | 173/178 (97.2%) | 58 |
+| llamaparse | 없음 | 0.0078 | 175/178 (98.3%) | 53 |
+| claude-opus | v1 | 0.0001 | 178/178 (100.0%) | 80 |
+| upstage-parse | 넣는 칸 없음 | 0.0017 | 170/178 (95.5%) | 28 |
+| azure-layout | 넣는 칸 없음 | 0.0021 | 167/178 (93.8%) | 1 |
+
+값마다 견준 것(같은 정답 값이 앞에서는 맞고 이번에는 틀렸으면 새로 틀림):
+
+| 도구 | 앞 → 이번 맞음 | 새로 맞음 | 새로 틀림 | 새로 틀린 쪽 |
+|---|---|---|---|---|
+| terra-low(v1) → terra-low-strict | 178 → 178 | 0 | 0 | - |
+| luna-low(v1) → luna-low-strict | 173 → 170 | 0 | 3 | WW90T 23쪽 2, 47쪽 1 |
+| llamaparse(요청문 없음) → llamaparse-strict | 175 → 166 | 0 | 9 | WW90T 23쪽 7, 47쪽 2 |
+| claude-opus(v1) → claude-opus-strict | 178 → 178 | 0 | 0 | - |
+
+- 이번에 틀린 값은 모두 WW90T 23쪽과 47쪽에 있다(`luna-low-strict` 4 + 4, `llamaparse-strict` 8 + 4). 까닭은 확인하지 못했다. `llamaparse-strict`는 보통 글자로 바꾸기 전의 글로 다시 세어도 166/178이라, 바꾸는 규칙이 지운 것은 아니다.
+- 글자 오류는 쪽마다 엇갈렸다. 고칠 글자 수로 `luna-low`는 WD90H25 79쪽 15 → 6, WW90T 23쪽 2 → 13이고, `llamaparse`는 WW90T 14쪽 10 → 0, 23쪽 2 → 13, 51쪽 1 → 25다.
+- `claude-opus-strict`의 값은 채팅 Claude가 먼저 채점한 것(178/178, 0.0002, 후보 80줄)과 같다.
+- LlamaParse는 `read_page_v2`의 글을 받아들였다. 확인용 한 장과 12쪽 모두 끝까지 읽었고, 쪽마다 13크레딧이 들었다.
+- 못 읽은 쪽은 넷 모두 0이다. 멈춤이나 이어 읽기는 없었다.
+- 응답에 적힌 모델 이름: `gpt-6.1-terra`, `gpt-6-luna`. LlamaParse는 단계(agentic)만 있고, `claude-opus-strict`는 받은 글이라 확인할 수 없다.
+- 세 도구를 동시에 돌려서 쪽당 시간은 참고만 한다.
+- 후보 줄은 아직 네 갈래로 나누지 않았다(채팅 Claude가 나눈다). 후보의 수는 지어낸 글의 수가 아니다.
+
+쪽마다 값:
+
+| 도구 | 문서 | 쪽 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 |
+|---|---|---|---|---|
+| terra-low-strict | manual-samsung-ww90t | 5 | 0.0000 | 0/0 |
+| terra-low-strict | manual-samsung-ww90t | 12 | 0.0000 | 13/13 |
+| terra-low-strict | manual-samsung-ww90t | 14 | 0.0000 | 0/0 |
+| terra-low-strict | manual-samsung-ww90t | 23 | 0.0025 | 22/22 |
+| terra-low-strict | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| terra-low-strict | manual-samsung-ww90t | 35 | 0.0000 | 20/20 |
+| terra-low-strict | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| terra-low-strict | manual-samsung-ww90t | 46 | 0.0000 | 5/5 |
+| terra-low-strict | manual-samsung-ww90t | 47 | 0.0000 | 10/10 |
+| terra-low-strict | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| terra-low-strict | manual-samsung-ww90t | 51 | 0.0000 | 22/22 |
+| terra-low-strict | manual-samsung-wd90h25 | 79 | 0.0000 | 42/42 |
+| luna-low-strict | manual-samsung-ww90t | 5 | 0.0012 | 0/0 |
+| luna-low-strict | manual-samsung-ww90t | 12 | 0.0000 | 13/13 |
+| luna-low-strict | manual-samsung-ww90t | 14 | 0.0044 | 0/0 |
+| luna-low-strict | manual-samsung-ww90t | 23 | 0.0327 | 18/22 |
+| luna-low-strict | manual-samsung-ww90t | 33 | 0.0023 | 10/10 |
+| luna-low-strict | manual-samsung-ww90t | 35 | 0.0000 | 20/20 |
+| luna-low-strict | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| luna-low-strict | manual-samsung-ww90t | 46 | 0.0040 | 5/5 |
+| luna-low-strict | manual-samsung-ww90t | 47 | 0.0170 | 6/10 |
+| luna-low-strict | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| luna-low-strict | manual-samsung-ww90t | 51 | 0.0021 | 22/22 |
+| luna-low-strict | manual-samsung-wd90h25 | 79 | 0.0029 | 42/42 |
+| llamaparse-strict | manual-samsung-ww90t | 5 | 0.0000 | 0/0 |
+| llamaparse-strict | manual-samsung-ww90t | 12 | 0.0000 | 13/13 |
+| llamaparse-strict | manual-samsung-ww90t | 14 | 0.0000 | 0/0 |
+| llamaparse-strict | manual-samsung-ww90t | 23 | 0.0327 | 14/22 |
+| llamaparse-strict | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| llamaparse-strict | manual-samsung-ww90t | 35 | 0.0000 | 20/20 |
+| llamaparse-strict | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| llamaparse-strict | manual-samsung-ww90t | 46 | 0.0013 | 5/5 |
+| llamaparse-strict | manual-samsung-ww90t | 47 | 0.0149 | 6/10 |
+| llamaparse-strict | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| llamaparse-strict | manual-samsung-ww90t | 51 | 0.0179 | 22/22 |
+| llamaparse-strict | manual-samsung-wd90h25 | 79 | 0.0121 | 42/42 |
+| claude-opus-strict | manual-samsung-ww90t | 5 | 0.0000 | 0/0 |
+| claude-opus-strict | manual-samsung-ww90t | 12 | 0.0000 | 13/13 |
+| claude-opus-strict | manual-samsung-ww90t | 14 | 0.0000 | 0/0 |
+| claude-opus-strict | manual-samsung-ww90t | 23 | 0.0025 | 22/22 |
+| claude-opus-strict | manual-samsung-ww90t | 33 | 0.0000 | 10/10 |
+| claude-opus-strict | manual-samsung-ww90t | 35 | 0.0021 | 20/20 |
+| claude-opus-strict | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| claude-opus-strict | manual-samsung-ww90t | 46 | 0.0000 | 5/5 |
+| claude-opus-strict | manual-samsung-ww90t | 47 | 0.0000 | 10/10 |
+| claude-opus-strict | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| claude-opus-strict | manual-samsung-ww90t | 51 | 0.0000 | 22/22 |
+| claude-opus-strict | manual-samsung-wd90h25 | 79 | 0.0000 | 42/42 |
