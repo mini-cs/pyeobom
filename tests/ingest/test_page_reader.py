@@ -29,7 +29,7 @@ def _client(text="읽은 글", status="completed", input_tokens=1000, output_tok
         calls.append(kwargs)
         if error:
             raise error
-        return SimpleNamespace(status=status, output_text=text,
+        return SimpleNamespace(status=status, output_text=text, model="answered-model",
                                incomplete_details=SimpleNamespace(reason="max_output_tokens"),
                                usage=SimpleNamespace(input_tokens=input_tokens, output_tokens=output_tokens))
     return SimpleNamespace(responses=SimpleNamespace(create=create)), calls
@@ -58,7 +58,8 @@ def test_request_shape():
     assert sent["model"] == "gpt-6-luna" and sent["store"] is False and sent["reasoning"] == {"effort": "low"}
     assert sent["max_output_tokens"] == 6000
     system, user = sent["input"]
-    assert system == {"role": "system", "content": page_reader.PROMPT_PATH.read_text(encoding="utf-8")}
+    prompt = (page_reader.PROMPT_DIR / "read_page_v1.txt").read_text(encoding="utf-8")
+    assert system == {"role": "system", "content": prompt}
     url = "data:image/png;base64," + base64.b64encode(b"png-bytes").decode()
     assert user == {"role": "user", "content": [{"type": "input_image", "image_url": url, "detail": "high"}]}
 
@@ -86,8 +87,57 @@ def test_empty_text_raises():
         read_page(b"png", effort="none", client=client)
 
 
-def test_prompt_hash_matches():
-    assert page_reader.prompt_sha256() == page_reader.PROMPT_SHA256
+def test_only_two_prompts_and_two_models():
+    assert set(page_reader.PROMPTS) == {"read_page_v1", "read_page_v2"}
+    for name in page_reader.PROMPTS:
+        assert page_reader.prompt_text(name).startswith("너는 가전 사용설명서")
+    assert page_reader.MODELS == {"gpt-6-luna": (0.10, 0.50), "gpt-6.1-terra": (1.00, 5.00)}
+
+
+def test_chosen_model_and_prompt():
+    client, calls = _client()
+    result = read_page(b"png", effort="low", client=client, model="gpt-6.1-terra", prompt="read_page_v2")
+    [sent] = calls
+    assert sent["model"] == "gpt-6.1-terra" and sent["reasoning"] == {"effort": "low"} and sent["max_output_tokens"] == 6000
+    assert sent["input"][0]["content"] == page_reader.prompt_text("read_page_v2") != page_reader.prompt_text("read_page_v1")
+    assert result.cost_usd == pytest.approx((1000 * 1.00 + 200 * 5.00) / 1_000_000)  # 그 모델의 단가
+    assert result.answered_by == "answered-model"
+
+
+@pytest.mark.parametrize("choice", [{"model": "gpt-6"}, {"prompt": "read_page_v3"}])
+def test_other_model_or_prompt_is_refused_before_any_call(choice):
+    client, calls = _client()
+    with pytest.raises(ValueError):
+        read_page(b"png", effort="low", client=client, **choice)
+    assert calls == []
+
+
+@pytest.mark.parametrize("option", [["--model", "gpt-6"], ["--prompt", "read_page_v3"]])
+def test_main_refuses_other_model_or_prompt(monkeypatch, option):
+    monkeypatch.setattr(page_reader, "_client", lambda: pytest.fail("client를 만들면 안 됨"))
+    with pytest.raises(SystemExit):
+        page_reader.main(["--doc-id", "manual-x", "--pdf", "x.pdf", "--pages", "1", "--effort", "low",
+                          "--estimate-usd", "0.01", *option])
+
+
+def test_main_passes_chosen_model_and_prompt(monkeypatch, tmp_path):
+    client, calls = _client()
+    monkeypatch.setattr(page_reader, "_client", lambda: client)
+    page_reader.main(["--doc-id", "manual-x", "--pdf", _pdf(tmp_path), "--pages", "1", "--effort", "low", "--estimate-usd", "0.01",
+                      "--page-limit-usd", "0.01", "--out", str(tmp_path / "out"), "--model", "gpt-6.1-terra", "--prompt", "read_page_v2"])
+    [row] = [json.loads(x) for x in (tmp_path / "out" / "usage.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert calls[0]["model"] == "gpt-6.1-terra" and calls[0]["input"][0]["content"] == page_reader.prompt_text("read_page_v2")
+    assert row["cost_usd"] == pytest.approx(0.002) and row["model"] == "answered-model"
+
+
+def test_unread_page_is_kept_empty_and_not_read_again(tmp_path):
+    client, calls = _client(text="반쪽 글", status="incomplete")
+    out, pdf = tmp_path / "out", _pdf(tmp_path, [(300, 400)] * 2)
+    read_to_files(pdf, [1, 2], out, effort="low", client=client, keep_unread=True)
+    read_to_files(pdf, [1, 2], out, effort="low", client=client, keep_unread=True)
+    assert len(calls) == 2 and (out / "001.txt").read_bytes() == (out / "002.txt").read_bytes() == b""
+    rows = [json.loads(line) for line in (out / "usage.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [r["page"] for r in rows] == [1, 2] and all(r["cost_usd"] > 0 for r in rows)  # 값은 치렀다
 
 
 # ── 여러 쪽 읽기 ──
@@ -129,7 +179,7 @@ def test_raised_page_limit_reads_on_without_reading_again(monkeypatch, tmp_path)
     assert len(calls) == 3 and len(list((tmp_path / "out").glob("*.txt"))) == 3
 
 
-@pytest.mark.parametrize("limit", ["0", "-1", "nan", "inf", "0.31", "x"])
+@pytest.mark.parametrize("limit", ["0", "-1", "nan", "inf", "0.61", "x"])
 def test_page_limit_outside_budget_is_refused(monkeypatch, limit):
     monkeypatch.setattr(page_reader, "_client", lambda: pytest.fail("client를 만들면 안 됨"))
     with pytest.raises(SystemExit):
@@ -159,7 +209,7 @@ def test_parse_pages():
             parse_pages(bad)
 
 
-@pytest.mark.parametrize("estimate", ["0", "-1", "nan", "0.31"])
+@pytest.mark.parametrize("estimate", ["0", "-1", "nan", "0.61"])
 def test_main_refuses_estimate_outside_budget(monkeypatch, estimate):
     monkeypatch.setattr(page_reader, "_client", lambda: pytest.fail("client를 만들면 안 됨"))
     with pytest.raises(SystemExit):
@@ -168,12 +218,11 @@ def test_main_refuses_estimate_outside_budget(monkeypatch, estimate):
 
 
 def test_changed_prompt_stops_before_any_call(monkeypatch, tmp_path):
-    changed = tmp_path / "prompt.txt"
-    changed.write_text("바뀐 요청문", encoding="utf-8")
-    monkeypatch.setattr(page_reader, "PROMPT_PATH", changed)
+    (tmp_path / "read_page_v2.txt").write_text("바뀐 요청문", encoding="utf-8")
+    monkeypatch.setattr(page_reader, "PROMPT_DIR", tmp_path)
     monkeypatch.setattr(page_reader, "_client", lambda: pytest.fail("client를 만들면 안 됨"))
     with pytest.raises(SystemExit, match="해시"):
-        page_reader.checked_client(0.001)
+        page_reader.checked_client(0.001, "read_page_v2")
 
 
 def test_main_default_out_is_read_pages_folder(monkeypatch, tmp_path):

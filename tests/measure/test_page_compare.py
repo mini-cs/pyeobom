@@ -240,15 +240,19 @@ def test_run_luna_needs_estimate(places):
 @pytest.fixture
 def luna(places, monkeypatch):
     """문서 둘의 네 쪽을 읽는 가짜 luna. 부른 쪽마다 정한 비용(기본 0.0018달러, 처음 상한 0.001575를 넘음)이 든다."""
-    state = SimpleNamespace(calls=[], cost={})
+    state = SimpleNamespace(calls=[], cost={}, unread=set())
     monkeypatch.setattr(pc, "PAGES", [("manual-x", 1), ("manual-x", 2), ("manual-y", 1), ("manual-y", 2)])
     monkeypatch.setattr(pc, "pdf_path", lambda doc_id: doc_id)
-    monkeypatch.setattr(pc, "checked_client", lambda estimate_usd: "client")
+    state.prompts = []
+    monkeypatch.setattr(pc, "checked_client", lambda estimate_usd, prompt: state.prompts.append(prompt) or "client")
     monkeypatch.setattr(page_reader, "_page_count", lambda pdf: 2)
     monkeypatch.setattr(page_reader, "render_page", lambda pdf, page: (pdf, page))
 
-    def read(key, *, effort, client):
+    def read(key, *, effort, client, model, prompt):
         state.calls.append(key)
+        state.chosen = (effort, model, prompt)
+        if key in state.unread:
+            raise page_reader.UnreadPage("끝까지 오지 않음", page_reader.PageRead("반쪽", 5000, 0, 1))
         return page_reader.PageRead("글", round(state.cost.get(key, 0.0018) * 10_000_000), 0, 1)
     monkeypatch.setattr(page_reader, "read_page", read)
     return state
@@ -485,3 +489,91 @@ def test_smoke_shows_no_text(api, capsys):
 def test_rest_pages_are_fixed():
     assert len(pc.REST) == 43 and len(set(pc.REST) | set(pc.PAGES)) == 55
     assert pc.REST[-2:] == [("manual-samsung-wd90h25", 80), ("manual-lg-sq06fa1wds", 1)]
+
+
+# ── 더 재는 도구(시험 1 · 시험 2) ──
+def test_second_pages_and_tools_are_fixed():
+    assert [p for _, p in pc.SECOND_PAGES] == [4, 6, 8, 18, 20, 22, 30, 31, 34, 36, 44, 48]
+    assert {d for d, _ in pc.SECOND_PAGES} == {"manual-samsung-ww90t"} and not set(pc.SECOND_PAGES) & set(pc.PAGES)
+    assert pc.SECOND_TOOLS == ("luna-low-v1", "luna-low-v2", "llamaparse-default", "llamaparse-v2")
+    for tool in ("terra-low", "gemini-hydrogen", "claude-opus", "upstage-parse", "luna-low"):
+        assert pc.pages_of(tool) == pc.PAGES
+    assert all(pc.pages_of(tool) == pc.SECOND_PAGES for tool in pc.SECOND_TOOLS)
+
+
+@pytest.mark.parametrize("tool, chosen", [
+    ("luna-none", ("none", "gpt-6-luna", "read_page_v1")), ("luna-low", ("low", "gpt-6-luna", "read_page_v1")),
+    ("terra-low", ("low", "gpt-6.1-terra", "read_page_v1")), ("luna-low-v2", ("low", "gpt-6-luna", "read_page_v2"))])
+def test_openai_tools_choose_model_and_prompt(luna, monkeypatch, tool, chosen):
+    monkeypatch.setattr(pc, "SECOND_PAGES", [("manual-y", 2)])
+    pc.main(["run", tool, "--estimate-usd", "0.01", "--page-limit-usd", "0.01"])
+    assert luna.chosen == chosen and luna.prompts == [chosen[2]]
+    assert luna.calls == ([("manual-y", 2)] if tool == "luna-low-v2" else pc.PAGES)
+
+
+def test_unread_openai_page_does_not_stop_the_run(luna):
+    luna.unread = {("manual-x", 2)}
+    pc.main(["run", "terra-low", "--estimate-usd", "0.01", "--page-limit-usd", "0.01"])
+    assert luna.calls == pc.PAGES and pc.output_path("terra-low", "manual-x", 2).read_bytes() == b""
+    with pytest.raises(SystemExit, match="이미"):  # 못 읽은 쪽도 다시 부르지 않는다
+        pc.main(["run", "terra-low", "--estimate-usd", "0.01"])
+
+
+@pytest.mark.parametrize("tool", ["claude-opus", "luna-low-v1"])
+def test_given_texts_are_only_scored(places, tool):
+    with pytest.raises(SystemExit):
+        pc.main(["run", tool])
+
+
+def test_text_without_usage_is_scored(places):
+    for doc_id, page in pc.PAGES:
+        path = pc.output_path("claude-opus", doc_id, page)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"세탁 {page}분\n코드 4C\n", encoding="utf-8")
+    pc.output_path("claude-opus", "manual-y", 79).write_text("", encoding="utf-8")
+    pc.main(["score", "--tools", "claude-opus", "--heading", "## 더 잰 도구"])
+    report = pc.REPORT.read_text(encoding="utf-8")
+    assert "| claude-opus | 0.5000 | 2/4 (50.0%) | 1/2 | 1/2 | 0 | - | - |" in report  # 시간과 비용은 비교하지 않는다
+    assert "- claude-opus: 못 읽은 쪽 manual-y 79쪽" in report
+
+
+def test_second_tools_are_scored_with_corrected_texts(places, monkeypatch):
+    from ingest import read_pages
+    data = "세탁 20분\n코드 5C\n".encode()
+    monkeypatch.setattr(pc, "SECOND_PAGES", [("manual-x", 6)])
+    monkeypatch.setattr(read_pages, "READ_DIR", places / "read_pages")
+    monkeypatch.setattr(read_pages, "MANIFEST", places / "read_pages.json")
+    read_pages.page_path("manual-x", 6).parent.mkdir(parents=True)
+    read_pages.page_path("manual-x", 6).write_bytes(data)
+    read_pages.MANIFEST.write_text(json.dumps({"manual-x": {"6": hashlib.sha256(data).hexdigest()}}), encoding="utf-8")
+    old = pc.OUT / "read" / "low" / "manual-x"  # luna-low v1은 이미 읽은 글을 그대로 쓴다
+    old.mkdir(parents=True)
+    (old / "006.txt").write_text("세탁 20분\n코드 SC\n", encoding="utf-8")
+    (old / "usage.jsonl").write_text(json.dumps({"page": 6, "ms": 70, "cost_usd": 0.002}) + "\n")
+    with pytest.raises(SystemExit, match="쪽이 다른"):
+        pc.main(["score", "--tools", "luna-low-v1", "kordoc", "--heading", "## 시험 2"])
+    pc.main(["score", "--tools", "luna-low-v1", "--heading", "## 시험 2"])
+    assert "| 1/2 (50.0%) | 1/1 | 0/1 | 0 | 70 | 0.0020000 |" in pc.REPORT.read_text(encoding="utf-8")
+    read_pages.page_path("manual-x", 6).write_text("바뀐 글", encoding="utf-8")
+    with pytest.raises(SystemExit, match="6쪽"):
+        pc.main(["score", "--tools", "luna-low-v1", "--heading", "## 다시"])
+
+
+def test_gemini_text_is_kept_as_it_is(api):
+    api.text = "제목 | 5분\n- 4C\n"
+    pc.main(["run", "gemini-hydrogen"])
+    assert pc.output_path("gemini-hydrogen", "manual-y", 79).read_text(encoding="utf-8") == api.text  # luna와 같은 요청문이라 바꾸지 않는다
+
+
+def test_day_limit_stops_and_names_pages_left(api):
+    from measure.page_api import DAY_LIMIT
+    api.errors = {"manual-x 6": PageApiError("gemini-hydrogen", DAY_LIMIT)}
+    with pytest.raises(SystemExit, match="manual-x 6쪽, manual-y 79쪽"):
+        pc.main(["run", "gemini-hydrogen"])
+    assert api.calls == ["manual-x 5", "manual-x 6"]
+
+
+def test_second_api_tool_reads_second_pages(api, monkeypatch):
+    monkeypatch.setattr(pc, "SECOND_PAGES", [("manual-x", 6)])
+    pc.main(["run", "llamaparse-v2"])
+    assert api.calls == ["manual-x 6"]

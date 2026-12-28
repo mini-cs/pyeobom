@@ -1,0 +1,1 @@
+Transcribe only the text printed on the page, exactly as printed, in Korean. Do not describe pictures, icons, seals or symbols in words, do not output diagram code such as mermaid, and do not add headings, labels, column names or explanations that are not printed. Do not correct spelling.

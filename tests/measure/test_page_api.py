@@ -11,11 +11,15 @@ from measure.page_api import API_TOOLS, PageApiError, read_page_markdown
 
 FAKE = "fake-key-for-test"
 HOST = "https://fake-name.cognitiveservices.azure.com"
-ENV = {"UPSTAGE_API_KEY": FAKE, "AZURE_DOCINTEL_ENDPOINT": HOST + "/", "AZURE_DOCINTEL_KEY": FAKE, "LLAMA_CLOUD_API_KEY": FAKE}
+ENV = {"UPSTAGE_API_KEY": FAKE, "AZURE_DOCINTEL_ENDPOINT": HOST + "/", "AZURE_DOCINTEL_KEY": FAKE, "LLAMA_CLOUD_API_KEY": FAKE,
+       "GEMINI_API_KEY": FAKE}
 PNG = b"\x89PNG fake"
 UPSTAGE_OK = {"model": "document-parse-000000", "content": {"markdown": "# 제목"}, "usage": {"pages": 1}}
 AZURE_OK = {"status": "succeeded", "analyzeResult": {"content": "# 제목", "modelId": "prebuilt-layout", "apiVersion": "2024-11-30"}}
 LLAMA_OK = {"job": {"status": "COMPLETED", "tier": "agentic", "usage": {"credits": 10.0}}, "markdown_full": "# 제목"}
+GEMINI_OK = {"candidates": [{"content": {"parts": [{"text": "생각", "thought": True}, {"text": "제목\n"}, {"text": "5분"}]}, "finishReason": "STOP"}],
+             "usageMetadata": {"promptTokenCount": 1900, "candidatesTokenCount": 300, "thoughtsTokenCount": 40},
+             "modelVersion": "gemini-4-hydrogen"}
 
 
 @pytest.fixture
@@ -101,6 +105,82 @@ def test_llamaparse_request_polls_until_completed(web):
     assert all(r.headers["Authorization"] == f"Bearer {FAKE}" for r in web.requests)
     assert (page.text, page.cost_usd, page.detail) == ("# 제목", 0, {"tier": "agentic", "credits": 10.0})
     assert web.sleeps == [2, 2]
+
+
+def _llama_config(request):
+    return json.loads(request.content.decode("utf-8", "replace").split('name="configuration"\r\n\r\n')[1].split("\r\n")[0])
+
+
+def test_llamaparse_v2_only_adds_the_prompt(web):
+    for tool in ("llamaparse", "llamaparse-default", "llamaparse-v2"):
+        web.replies += [reply(200, {"id": "pjb-1"}), reply(200, LLAMA_OK)]
+        assert web.read(tool).text == "# 제목"
+    old, default, v2 = (_llama_config(r) for r in web.requests if r.method == "POST")
+    assert old == default == page_api.LLAMA_CONFIG
+    prompt = page_api.LLAMA_PROMPT_PATH.read_text(encoding="utf-8")
+    assert v2 == default | {"agentic_options": {"custom_prompt": prompt}} and prompt.startswith("Transcribe only")
+
+
+def test_changed_llamaparse_prompt_sends_nothing(web, monkeypatch, tmp_path):
+    changed = tmp_path / "prompt.txt"
+    changed.write_text("바뀐 요청문", encoding="utf-8")
+    monkeypatch.setattr(page_api, "LLAMA_PROMPT_PATH", changed)
+    with pytest.raises(SystemExit, match="해시"):
+        web.read("llamaparse-v2")
+    assert web.requests == []
+
+
+# ── Gemini ──
+def test_gemini_request_and_result(web):
+    from ingest.page_reader import prompt_text
+    web.replies = [reply(200, GEMINI_OK)]
+    page = web.read("gemini-hydrogen")
+    [r] = web.requests
+    assert (r.method, str(r.url)) == (
+        "POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent")
+    assert r.headers["x-goog-api-key"] == FAKE and "Authorization" not in r.headers and FAKE not in str(r.url)
+    assert json.loads(r.content) == {
+        "systemInstruction": {"parts": [{"text": prompt_text("read_page_v1")}]},
+        "contents": [{"role": "user", "parts": [{"inlineData": {"mimeType": "image/png", "data": base64.b64encode(PNG).decode()}}]}],
+        "generationConfig": {"thinkingConfig": {"thinkingLevel": "low"}, "mediaResolution": "MEDIA_RESOLUTION_HIGH",
+                             "maxOutputTokens": 12000}}
+    assert (page.text, page.cost_usd) == ("제목\n5분", 0)  # 생각은 글에 넣지 않는다
+    assert page.detail == {"model": "gemini-4-hydrogen", "finish": "STOP", "input_tokens": 1900, "output_tokens": 300, "thinking_tokens": 40}
+
+
+@pytest.mark.parametrize("body, finish", [
+    ({"candidates": [{"content": {"parts": [{"text": "반쪽 글"}]}, "finishReason": "MAX_TOKENS"}]}, "MAX_TOKENS"),
+    ({"candidates": [{"finishReason": "RECITATION"}]}, "RECITATION"),
+    ({"promptFeedback": {"blockReason": "SAFETY"}}, "SAFETY")])
+def test_gemini_page_cut_short_is_empty(web, body, finish):
+    web.replies = [reply(200, body)]
+    page = web.read("gemini-hydrogen")
+    assert page.text == "" and page.detail["finish"] == finish and len(web.requests) == 1
+
+
+def test_gemini_unknown_shape(web):
+    web.replies = [reply(200, {"other": "비밀 본문"})]
+    with pytest.raises(PageApiError) as e:
+        web.read("gemini-hydrogen")
+    assert e.value.fields == ["other"] and "비밀" not in str(e.value)
+
+
+def _limit(quota, delay="37s"):
+    return reply(429, {"error": {"status": "RESOURCE_EXHAUSTED", "message": "비밀 본문", "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{"quotaId": quota}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay}]}})
+
+
+def test_gemini_minute_limit_waits_as_told(web):
+    web.replies = [_limit("GenerateRequestsPerMinutePerProjectPerModel-FreeTier"), reply(200, GEMINI_OK)]
+    assert web.read("gemini-hydrogen").text and web.sleeps == [37]
+
+
+def test_gemini_day_limit_is_not_retried(web):
+    web.replies = [_limit("GenerateRequestsPerDayPerProjectPerModel-FreeTier")]
+    with pytest.raises(PageApiError) as e:
+        web.read("gemini-hydrogen")
+    assert e.value.kind == page_api.DAY_LIMIT and web.sleeps == [] and "비밀" not in str(e.value)
 
 
 def test_llamaparse_without_credits(web):
@@ -213,7 +293,8 @@ def test_redirect_is_not_followed(web):
 
 
 @pytest.mark.parametrize("tool, name", [("upstage-parse", "UPSTAGE_API_KEY"), ("azure-layout", "AZURE_DOCINTEL_ENDPOINT"),
-                                        ("azure-layout", "AZURE_DOCINTEL_KEY"), ("llamaparse", "LLAMA_CLOUD_API_KEY")])
+                                        ("azure-layout", "AZURE_DOCINTEL_KEY"), ("llamaparse", "LLAMA_CLOUD_API_KEY"),
+                                        ("llamaparse-v2", "LLAMA_CLOUD_API_KEY"), ("gemini-hydrogen", "GEMINI_API_KEY")])
 def test_missing_key_sends_nothing(web, tool, name):
     with pytest.raises(SystemExit, match=name) as e:
         web.read(tool, {**ENV, name: ""})
@@ -221,4 +302,4 @@ def test_missing_key_sends_nothing(web, tool, name):
 
 
 def test_tools_are_fixed():
-    assert API_TOOLS == ("upstage-parse", "azure-layout", "llamaparse")
+    assert API_TOOLS == ("upstage-parse", "azure-layout", "llamaparse", "gemini-hydrogen", "llamaparse-default", "llamaparse-v2")
