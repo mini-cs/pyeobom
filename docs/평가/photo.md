@@ -8,7 +8,7 @@
 
 | 번호 | 무엇 | 예상(달러) | 실제(달러) | check_budget |
 |---|---|---|---|---|
-| 1 | 설명서 도구 비교(12쪽 × 설정 2) | 0.0252 | | 통과(열두 줄 합 0.2456) |
+| 1 | 설명서 도구 비교(12쪽 × 설정 2) | 0.0252 | 0.0172774(`luna-none` 0.0077382 + `luna-low` 0.0095392, 끝남) | 통과(열두 줄 합 0.2456) |
 | 2 | 55쪽 읽기 | 0.0578 | | 통과(열두 줄 합 0.2456) |
 | 3 | 다시 읽기 여유(15쪽) | 0.0158 | | 통과(열두 줄 합 0.2456) |
 | 4 | 임베딩 | 0.0060 | | 통과(열두 줄 합 0.2456) |
@@ -24,6 +24,15 @@
 
 - OpenAI 잔액: 1.80달러, 자동 충전 꺼짐(2026-12-28 12:28 사용자 화면 확인). 상한 0.30을 다 써도 1.50달러가 남는다.
 - 1번 줄의 쪽당 상한: 기본 0.001575달러(0.00105 × 1.5). 첫 쪽이 이 값을 넘어 멈췄을 때 0.0025달러 이하면 0.0025달러로 이어 읽고, 0.0025달러도 넘으면 멈춘다(2026-12-28 사용자 승인). 24쪽이 모두 0.0025달러여도 1번 줄을 뺀 열한 줄 0.2204와 더해 0.2804달러로 상한 0.30 안이다.
+  - (이어 적음) 첫 쪽(WW90T 5쪽)은 `luna-none` 0.0006796달러, `luna-low` 0.0007196달러로 기본 상한에 걸리지 않았다. 이어 읽기는 쓰지 않았다.
+- 실제 칸은 `usage.jsonl`의 쪽마다 비용(토큰 × 단가)을 더한 값이다. `luna-low`를 부르기 전에 `luna-none` 실제 0.0077382 + `luna-low` 예상 0.0126 + 남은 열한 줄 0.2204 = 0.2407382달러로 `check_budget`을 다시 통과했다.
+- 1번 줄까지 실제 0.0172774달러. 남은 열한 줄의 예상 0.2204를 더하면 0.2376774달러다.
+- 실제 쪽당 평균으로 다시 센 2번 · 3번 줄(예상 칸은 고치지 않는다):
+
+| 설정 | 쪽당 평균(달러) | 2번(55쪽) | 3번(15쪽) | 1번 실제 + 다시 센 2번 · 3번 + 4~12번 예상 0.1468 |
+|---|---|---|---|---|
+| `luna-none` | 0.0006448 | 0.0354667 | 0.0096727 | 0.2092169 |
+| `luna-low` | 0.0007949 | 0.0437213 | 0.0119240 | 0.2197227 |
 
 ## 비교 전에 정한 것
 
@@ -39,3 +48,65 @@
   - (라) 빼는 것: 원문 그림에 실제로 있지만 정답 글에 적지 않은 글(쪽 번호, 옆 이름표, 인쇄 표시, 도장 글자)과 `[읽지 못함]` 표시
 - 고르는 순서의 "지어낸 글"은 (가)의 수다. (다)의 수는 따로 적는다.
 - **한계:** 후보는 줄 단위로 뽑으므로 맞게 읽은 줄 안에 섞인 지어낸 말은 찾지 못한다. 고른 도구로 읽은 55쪽은 Task 4에서 모두 대조한다.
+
+## 도구 비교 결과
+
+| 도구 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 | 숫자 · 단위 | 코드 · 모델명 | 정답에 없는 줄 후보 | 쪽당 시간(ms) | 쪽당 비용(달러) |
+|---|---|---|---|---|---|---|---|
+| luna-none | 0.0037 | 172/178 (96.6%) | 167/169 | 5/9 | 28 | 3461 | 0.0006448 |
+| luna-low | 0.0042 | 173/178 (97.2%) | 168/169 | 5/9 | 58 | 4562 | 0.0007949 |
+| kordoc | 0.0222 | 155/178 (87.1%) | 152/169 | 3/9 | 16 | 1674 | 0.0000000 |
+| tesseract | 0.1604 | 85/178 (47.8%) | 84/169 | 1/9 | 135 | 2794 | 0.0000000 |
+
+쪽마다 값:
+
+| 도구 | 문서 | 쪽 | 글자 오류 비율 | 숫자 · 코드 · 단위 맞음 |
+|---|---|---|---|---|
+| luna-none | manual-samsung-ww90t | 5 | 0.0012 | 0/0 |
+| luna-none | manual-samsung-ww90t | 12 | 0.0000 | 13/13 |
+| luna-none | manual-samsung-ww90t | 14 | 0.0000 | 0/0 |
+| luna-none | manual-samsung-ww90t | 23 | 0.0327 | 19/22 |
+| luna-none | manual-samsung-ww90t | 33 | 0.0023 | 10/10 |
+| luna-none | manual-samsung-ww90t | 35 | 0.0000 | 20/20 |
+| luna-none | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| luna-none | manual-samsung-ww90t | 46 | 0.0027 | 5/5 |
+| luna-none | manual-samsung-ww90t | 47 | 0.0064 | 7/10 |
+| luna-none | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| luna-none | manual-samsung-ww90t | 51 | 0.0050 | 22/22 |
+| luna-none | manual-samsung-wd90h25 | 79 | 0.0014 | 42/42 |
+| luna-low | manual-samsung-ww90t | 5 | 0.0025 | 0/0 |
+| luna-low | manual-samsung-ww90t | 12 | 0.0114 | 13/13 |
+| luna-low | manual-samsung-ww90t | 14 | 0.0000 | 0/0 |
+| luna-low | manual-samsung-ww90t | 23 | 0.0050 | 20/22 |
+| luna-low | manual-samsung-ww90t | 33 | 0.0023 | 10/10 |
+| luna-low | manual-samsung-ww90t | 35 | 0.0000 | 20/20 |
+| luna-low | manual-samsung-ww90t | 42 | 0.0000 | 4/4 |
+| luna-low | manual-samsung-ww90t | 46 | 0.0027 | 5/5 |
+| luna-low | manual-samsung-ww90t | 47 | 0.0106 | 7/10 |
+| luna-low | manual-samsung-ww90t | 49 | 0.0000 | 30/30 |
+| luna-low | manual-samsung-ww90t | 51 | 0.0029 | 22/22 |
+| luna-low | manual-samsung-wd90h25 | 79 | 0.0072 | 42/42 |
+| kordoc | manual-samsung-ww90t | 5 | 0.0025 | 0/0 |
+| kordoc | manual-samsung-ww90t | 12 | 0.0076 | 12/13 |
+| kordoc | manual-samsung-ww90t | 14 | 0.0066 | 0/0 |
+| kordoc | manual-samsung-ww90t | 23 | 0.0378 | 14/22 |
+| kordoc | manual-samsung-ww90t | 33 | 0.0023 | 10/10 |
+| kordoc | manual-samsung-ww90t | 35 | 0.0149 | 14/20 |
+| kordoc | manual-samsung-ww90t | 42 | 0.0053 | 4/4 |
+| kordoc | manual-samsung-ww90t | 46 | 0.0081 | 3/5 |
+| kordoc | manual-samsung-ww90t | 47 | 0.0127 | 6/10 |
+| kordoc | manual-samsung-ww90t | 49 | 0.0150 | 28/30 |
+| kordoc | manual-samsung-ww90t | 51 | 0.0236 | 22/22 |
+| kordoc | manual-samsung-wd90h25 | 79 | 0.0474 | 42/42 |
+| tesseract | manual-samsung-ww90t | 5 | 0.0173 | 0/0 |
+| tesseract | manual-samsung-ww90t | 12 | 0.1179 | 7/13 |
+| tesseract | manual-samsung-ww90t | 14 | 0.0875 | 0/0 |
+| tesseract | manual-samsung-ww90t | 23 | 0.1990 | 5/22 |
+| tesseract | manual-samsung-ww90t | 33 | 0.0348 | 10/10 |
+| tesseract | manual-samsung-ww90t | 35 | 0.1511 | 5/20 |
+| tesseract | manual-samsung-ww90t | 42 | 0.0851 | 3/4 |
+| tesseract | manual-samsung-ww90t | 46 | 0.1768 | 4/5 |
+| tesseract | manual-samsung-ww90t | 47 | 0.1338 | 2/10 |
+| tesseract | manual-samsung-ww90t | 49 | 0.2281 | 10/30 |
+| tesseract | manual-samsung-ww90t | 51 | 0.2149 | 15/22 |
+| tesseract | manual-samsung-wd90h25 | 79 | 0.2160 | 24/42 |
