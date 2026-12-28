@@ -2,23 +2,30 @@
 
 정답 글과 도구의 출력은 설명서 본문이라 measure/out/photo/(git 밖)에만 둔다. 저장소에는 해시와 숫자만 남긴다.
 CLI: python -m measure.page_compare render | run <도구> [--estimate-usd <예상>] [--page-limit-usd <승인한 쪽당 상한>]
-     | rest <더한 PDF 도구> | score [--tools <도구…> --heading <제목>]
+     | rest <더한 PDF 도구> | smoke <키가 필요한 PDF 도구> | score [--tools <도구…> --heading <제목>]
 luna 도구는 AI를 부른다: 리포트의 장부에 줄을 적고 check_budget을 통과한 뒤 실행한다. 쪽마다 한 번만 읽고, 멈췄으면 빠진 쪽만 이어 읽는다.
+키가 필요한 PDF 도구(measure/page_api.py)는 쪽 그림을 그 회사로 보낸다. 이어 읽기는 luna와 같다.
 """
 import argparse
 import hashlib
 import itertools
 import json
+import os
 import re
 import shutil
 import subprocess
+import time
 import unicodedata
 from collections import Counter
 from pathlib import Path
 
+import httpx
+
+from ingest.__main__ import load_env
 from ingest.load import ROOT, load_documents
 from ingest.page_reader import add_page_limit, checked_client, read_to_files, render_page
 from ingest.plaintext import markdown_to_plain
+from measure.page_api import API_TOOLS, PageApiError, read_page_markdown
 
 PAGES = [("manual-samsung-ww90t", p) for p in (5, 12, 14, 23, 33, 35, 42, 46, 47, 49, 51)] + [("manual-samsung-wd90h25", 79)]
 REST = [("manual-samsung-ww90t", p) for p in range(1, 53) if ("manual-samsung-ww90t", p) not in PAGES] + [
@@ -201,9 +208,10 @@ def formula_to_plain(text: str) -> str:
 
 
 def to_plain(tool: str, text: str) -> str:
-    if tool in SCRIPT_TOOLS:
+    added = tool in SCRIPT_TOOLS or tool in API_TOOLS
+    if added:
         text = formula_to_plain(text)
-    return markdown_to_plain(text).text if tool == "kordoc" or tool in SCRIPT_TOOLS else text
+    return markdown_to_plain(text).text if tool == "kordoc" or added else text
 
 
 def _node_ocr(tool: str, pngs: list[Path]) -> list[dict]:
@@ -213,8 +221,9 @@ def _node_ocr(tool: str, pngs: list[Path]) -> list[dict]:
 
 
 def run(tool: str, estimate_usd: float | None, page_limit_usd: float) -> None:
-    luna = tool.startswith("luna-")  # 일부만 읽고 멈췄으면 빠진 쪽만 이어 읽는다
-    if all(output_path(tool, d, p).exists() for d, p in PAGES) if luna else (OUT / "compare" / tool).exists():
+    luna = tool.startswith("luna-")
+    resumes = luna or tool in API_TOOLS  # 일부만 읽고 멈췄으면 빠진 쪽만 이어 읽는다
+    if all(output_path(tool, d, p).exists() for d, p in PAGES) if resumes else (OUT / "compare" / tool).exists():
         raise SystemExit(f"{tool}: 이미 출력이 있어 다시 돌리지 않음")
     if luna:
         if estimate_usd is None:
@@ -230,12 +239,13 @@ def run(tool: str, estimate_usd: float | None, page_limit_usd: float) -> None:
     missing = [f"{d} {p}쪽" for d, p in PAGES if not png_path(d, p).exists()]
     if missing:
         raise SystemExit(f"그림이 없음(render 먼저): {', '.join(missing)}")
+    if tool in API_TOOLS:
+        _run_api(tool)
+        return
     if tool in SCRIPT_TOOLS:
         rows = _script_ocr(tool, PAGES, "compare")
         for (doc_id, page), row in rows.items():
-            raw = OUT / "compare" / "raw" / tool / doc_id / f"{page:03d}.md"
-            raw.parent.mkdir(parents=True, exist_ok=True)
-            raw.write_text(row["text"], encoding="utf-8", newline="\n")
+            _save_raw(tool, doc_id, page, row["text"])
     else:
         rows = dict(zip(PAGES, _node_ocr(tool, [png_path(d, p) for d, p in PAGES]), strict=True))
     for (doc_id, page), row in rows.items():
@@ -244,12 +254,63 @@ def run(tool: str, estimate_usd: float | None, page_limit_usd: float) -> None:
         raise SystemExit(f"{tool}: 읽지 못한 쪽이 있음: {', '.join(missing)}")
 
 
+def _save_raw(tool: str, doc_id: str, page: int, text: str) -> None:
+    raw = OUT / "compare" / "raw" / tool / doc_id / f"{page:03d}.md"
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    raw.write_text(text, encoding="utf-8", newline="\n")
+
+
 def _save(tool: str, path: Path, page: int, row: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(to_plain(tool, row["text"]), encoding="utf-8", newline="\n")
+    usage = {"page": page, "ms": row["ms"], "cost_usd": row.get("cost_usd", 0)}
+    if "detail" in row:
+        usage["detail"] = row["detail"]
     with (path.parent / "usage.jsonl").open("a", encoding="utf-8", newline="\n") as f:
-        f.write(json.dumps({"page": page, "ms": row["ms"], "cost_usd": 0}) + "\n")
+        f.write(json.dumps(usage) + "\n")
     print(f"{path.parent.name} {page}쪽: {row['ms']}ms")
+
+
+def _api_row(tool: str, png: Path, client: httpx.Client) -> dict:
+    start = time.perf_counter()
+    page = read_page_markdown(tool, png.read_bytes(), client=client, env=os.environ)
+    ms = round((time.perf_counter() - start) * 1000)  # 기다리고 다시 한 시간까지
+    return {"text": page.text, "ms": ms, "cost_usd": page.cost_usd, "detail": page.detail}
+
+
+def _run_api(tool: str) -> None:
+    """빠진 쪽을 하나씩 읽는다. 한 쪽의 오류는 넘어가고, 같은 오류가 두 쪽에서 나면 멈춘다."""
+    load_env()
+    kinds = Counter()
+    with httpx.Client() as client:
+        for doc_id, page in PAGES:
+            if output_path(tool, doc_id, page).exists():
+                continue
+            try:
+                row = _api_row(tool, png_path(doc_id, page), client)
+            except PageApiError as e:
+                print(f"{doc_id} {page}쪽: {e}")
+                kinds[e.kind] += 1
+                if kinds[e.kind] == 2:
+                    raise SystemExit(f"{tool}: 두 쪽에서 같은 오류가 나 멈춤({e.kind})") from None
+                continue
+            _save_raw(tool, doc_id, page, row["text"])
+            _save(tool, output_path(tool, doc_id, page), page, row)
+    if missing := [f"{d} {p}쪽" for d, p in PAGES if not output_path(tool, d, p).exists()]:
+        raise SystemExit(f"{tool}: 읽지 못한 쪽이 있음: {', '.join(missing)}")
+
+
+def smoke(tool: str) -> None:
+    """비교에 없는 한 장으로 도는지만 본다. 글은 파일로만 남기고 화면에 내지 않는다."""
+    load_env()
+    folder = OUT / "smoke"
+    try:
+        with httpx.Client() as client:
+            row = _api_row(tool, folder / "006.png", client)
+    except PageApiError as e:
+        raise SystemExit(f"{e} {', '.join(e.fields)}") from None
+    (folder / f"{tool}.md").write_text(row["text"], encoding="utf-8", newline="\n")
+    print(f"{tool}: {'글 있음' if row['text'].strip() else '글이 비었음'}, {row['ms']}ms, {row['cost_usd']}달러, {row['detail']}")
 
 
 def _script_ocr(tool: str, pages: list[tuple[str, int]], name: str) -> dict[tuple[str, int], dict]:
@@ -364,12 +425,13 @@ def main(argv: list[str] | None = None) -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("render")
     r = sub.add_parser("run")
-    r.add_argument("tool", choices=(*TOOLS, *SCRIPT_TOOLS))
+    r.add_argument("tool", choices=(*TOOLS, *SCRIPT_TOOLS, *API_TOOLS))
     r.add_argument("--estimate-usd", type=float, help="장부에 적은 예상 비용(luna 도구에만)")
     add_page_limit(r)
     sub.add_parser("rest").add_argument("tool", choices=tuple(SCRIPT_TOOLS))
+    sub.add_parser("smoke").add_argument("tool", choices=API_TOOLS)
     s = sub.add_parser("score")
-    s.add_argument("--tools", nargs="+", choices=(*TOOLS, *SCRIPT_TOOLS), help="이 도구만 센다. --heading과 함께 준다")
+    s.add_argument("--tools", nargs="+", choices=(*TOOLS, *SCRIPT_TOOLS, *API_TOOLS),help="이 도구만 센다. --heading과 함께 준다")
     s.add_argument("--heading", help="리포트 끝에 붙일 제목(## 부터)")
     a = p.parse_args(argv)
     if a.cmd == "render":
@@ -378,6 +440,8 @@ def main(argv: list[str] | None = None) -> None:
         run(a.tool, a.estimate_usd, a.page_limit_usd)
     elif a.cmd == "rest":
         rest(a.tool)
+    elif a.cmd == "smoke":
+        smoke(a.tool)
     elif (a.tools is None) != (a.heading is None):
         p.error("--tools와 --heading은 함께 준다")
     else:
