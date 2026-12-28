@@ -51,6 +51,10 @@ class FakeConn:
 
     def execute(self, sql, params=()):
         verb = " ".join(sql.split())
+        if "doc_id = %s" in verb:  # 가짜 연결은 넘긴 값만 보므로 조건 글은 여기서 본다(틀리면 다른 쪽까지 지워진다)
+            assert "(doc_id = %s AND page = ANY(%s)) OR (doc_id = %s AND page = ANY(%s))" in verb
+        if self.in_block and verb.startswith("SELECT id, doc_id"):
+            assert verb.endswith("FOR UPDATE")  # 견준 뒤 지우기 전에 다른 연결이 바꾸지 못하게
         if verb.startswith("SELECT 1 FROM bundle_chunks"):
             self._result = [(1,)] if self._exists else []
         elif verb.startswith("SELECT to_regclass"):
@@ -129,6 +133,18 @@ def test_new_file_round_trip(tmp_path):
     assert rr.read_new_file(path) == NEW and hashlib.sha256(path.read_bytes()).hexdigest() == sha
     with pytest.raises(SystemExit):
         rr.write_new_file(NEW, path)
+
+
+def test_embed_stops_when_settings_differ_from_production(monkeypatch, tmp_path):
+    import app.retrieval.embeddings as embeddings
+    import evaluation.run_config as run_config
+    monkeypatch.setattr(rr, "NEW_FILE", tmp_path / "new.jsonl")
+    monkeypatch.setattr(run_config, "differences", lambda settings: ["openai_embed_model=다른 모델"])
+    monkeypatch.setattr(rr, "new_chunk_rows", lambda: [(c.doc_id, c.page, c.content) for c in NEW])
+    monkeypatch.setattr(embeddings, "embed_texts", lambda texts: pytest.fail("임베딩하면 안 됨"))
+    with pytest.raises(SystemExit, match="openai_embed_model"):
+        rr._embed()
+    assert not (tmp_path / "new.jsonl").exists()
 
 
 # ── 복사본 ──

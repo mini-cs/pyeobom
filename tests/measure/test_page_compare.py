@@ -2,6 +2,7 @@
 import hashlib
 import json
 import random
+from types import SimpleNamespace
 
 import pytest
 
@@ -179,6 +180,13 @@ def test_run_local_tool_writes_plain_text_once(places, monkeypatch):
 def test_kordoc_markdown_becomes_plain():
     assert pc.to_plain("kordoc", "# 제목\n| 코드 | 4C |\n|---|---|") == "제목\n코드 4C"
     assert pc.to_plain("tesseract", "# 그대로 | 4C") == "# 그대로 | 4C"
+
+
+def test_tool_output_with_line_separator_is_one_row(monkeypatch, tmp_path):
+    # JSON.stringify는 U+2028을 그대로 내므로 splitlines()로 자르면 한 줄이 둘로 갈라진다
+    out = "".join(json.dumps({"file": f, "text": "가\u2028나", "ms": 1}, ensure_ascii=False) + "\n" for f in ("a", "b"))
+    monkeypatch.setattr(pc.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=out))
+    assert [r["text"] for r in pc._node_ocr("kordoc", [tmp_path / "a.png", tmp_path / "b.png"])] == ["가\u2028나"] * 2
 
 
 def test_run_luna_needs_estimate(places):

@@ -148,6 +148,15 @@ def test_main_refuses_estimate_outside_budget(monkeypatch, estimate):
                           "--estimate-usd", estimate])
 
 
+def test_changed_prompt_stops_before_any_call(monkeypatch, tmp_path):
+    changed = tmp_path / "prompt.txt"
+    changed.write_text("바뀐 요청문", encoding="utf-8")
+    monkeypatch.setattr(page_reader, "PROMPT_PATH", changed)
+    monkeypatch.setattr(page_reader, "_client", lambda: pytest.fail("client를 만들면 안 됨"))
+    with pytest.raises(SystemExit, match="해시"):
+        page_reader.checked_client(0.001)
+
+
 def test_main_default_out_is_read_pages_folder(monkeypatch, tmp_path):
     from ingest import read_pages
     client, _ = _client()

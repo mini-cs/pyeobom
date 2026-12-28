@@ -65,6 +65,11 @@ def test_no_text_page_becomes_empty(tmp_path):
     assert overlay(DOC, [(1, "깨짐"), (2, "깨짐")], **where) == [(1, ""), (2, "[글자 없음]이라는 말이 든 글")]
 
 
+def test_bom_is_not_part_of_the_text(tmp_path):
+    where = _store(tmp_path, {1: "\ufeff[글자 없음]\n", 2: "\ufeff읽은 글"})  # 사람이 고쳐 저장할 때 붙을 수 있다
+    assert overlay(DOC, [(1, "깨짐"), (2, "깨짐")], **where) == [(1, ""), (2, "읽은 글")]
+
+
 def test_write_manifest_keeps_other_entries(tmp_path):
     where = _store(tmp_path, {10: "열", 2: "둘"}, doc_id="manual-other")
     _store(tmp_path, {80: "팔십"})
