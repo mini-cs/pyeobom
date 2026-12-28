@@ -14,6 +14,8 @@ from ingest.plaintext import PlainPage, clean_plain_page, markdown_to_plain
 MANUAL_ID_BASE = 1_000_000  # 운영 chunks.id(2026-11-16 최대 335)와 겹치지 않게
 # 운영과 번호·글·쪽·문서가 같고 임베딩만 다른 벌(v1.9 임베딩 large, v1.95 조각 설명). 번호가 MANUAL_ID_BASE보다 작다
 SAME_TEXT_BUNDLES = frozenset({"emb_large", "ctx_small"})
+# 운영을 번호째 복사하고 몇 쪽만 새 조각(MANUAL_ID_BASE부터)으로 바꾼 벌(사진으로 묻기 1단계, measure/read_pages_rollout.py)
+COPY_BUNDLES = frozenset({"read_pages"})
 
 
 @dataclass

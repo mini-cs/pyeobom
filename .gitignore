@@ -21,5 +21,8 @@ docs/Claude outputs/
 # 조각 설명(v1.95) 원문: 설명서 내용을 옮긴 글이라 git 밖
 data/chunk_context/
 
+# 사진으로 묻기(v4.2) 1단계: 설명서 쪽을 읽은 글(설명서 본문)이라 git 밖. 저장소에는 쪽마다 해시(data/read_pages.json)만
+data/read_pages/
+
 # Claude Code 개인 설정(허용 명령·훅 끄기 등). 사용자 전역 git ignore에만 기대지 않게 저장소에서도 제외(2026-12-04 채팅 Claude 판단)
 .claude/settings.local.json

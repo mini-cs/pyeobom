@@ -221,21 +221,45 @@ def test_guide_chunks_identical_to_production(conn):
     guides = [c for c in build_bundle("t", {}, chunk_plain_800, guides=load_guide_chunks(conn)) if c.id < MANUAL_ID_BASE]
     assert [(c.id, c.doc_id, c.page, c.content) for c in guides] == [tuple(r) for r in prod]
     assert {299, 300} <= {c.id for c in guides}
-    from measure.emb_large import text_mismatches
-    from measure.v17_bundle import SAME_TEXT_BUNDLES
+    from measure.v17_bundle import COPY_BUNDLES, SAME_TEXT_BUNDLES
+    different = {}  # 앞의 벌이 달라도 뒤의 벌까지 모두 본다
     for name in stored_bundles(conn):  # 저장된 벌이 없으면 이 부분만 건너뛴다
-        if name in SAME_TEXT_BUNDLES:  # 다시 임베딩한 벌(v1.9·v1.95, 사용자 승인 2026-11-20): 글·쪽·문서·번호가 운영과 같음만 본다
-            assert text_mismatches(conn, name) == [], name
+        if name in COPY_BUNDLES:  # 아래 test_copy_bundle_matches_production에서 본다
+            continue
+        if name in SAME_TEXT_BUNDLES:  # 다시 임베딩한 벌(v1.9·v1.95, 사용자 승인 2026-11-20): 글·쪽·문서가 운영과 같음만 본다
+            # 만든 때의 운영을 복사한 벌이라 새 모델을 넣거나 조각을 바꾸면 번호가 모두 같을 수 없다 → 양쪽에 다 있는 번호끼리만
+            both, diff = conn.execute(
+                """SELECT count(*), count(*) FILTER (WHERE (b.doc_id, b.page, b.content) IS DISTINCT FROM (c.doc_id, c.page, c.content))
+                   FROM bundle_chunks b JOIN chunks c ON c.id = b.id WHERE b.bundle = %s""", (name,)).fetchone()
+            assert both > 0, name
+            if diff:
+                different[name] = diff
             continue
         stored = {r[0] for r in conn.execute("SELECT id FROM bundle_chunks WHERE bundle = %s AND id < %s",
                                               (name, MANUAL_ID_BASE)).fetchall()}
         assert stored == {r[0] for r in prod}, name
+        # 임베딩은 견주지 않는다: 운영을 large로 바꾸기 전(결정기록 047)에 복사한 벌이라 다른 것이 맞다. 임베딩은 COPY_BUNDLES에서 본다
         diff = conn.execute(
             """SELECT b.id FROM bundle_chunks b LEFT JOIN chunks c ON c.id = b.id
                WHERE b.bundle = %s AND b.id < %s AND (c.id IS NULL OR b.doc_id IS DISTINCT FROM c.doc_id
-                 OR b.page IS DISTINCT FROM c.page OR b.content IS DISTINCT FROM c.content
-                 OR b.embedding::text IS DISTINCT FROM c.embedding::text)""", (name, MANUAL_ID_BASE)).fetchall()
-        assert diff == [], name
+                 OR b.page IS DISTINCT FROM c.page OR b.content IS DISTINCT FROM c.content)""", (name, MANUAL_ID_BASE)).fetchall()
+        if diff:
+            different[name] = len(diff)
+    assert different == {}
+
+
+@pytest.mark.integration
+def test_copy_bundle_matches_production(conn):
+    from measure.read_pages_rollout import copy_problems
+    from measure.v17_bundle import COPY_BUNDLES
+    names = [n for n in stored_bundles(conn) if n in COPY_BUNDLES]
+    if not names:
+        pytest.skip("저장된 복사본이 없음")
+    prod = conn.execute("SELECT id, doc_id, page, content, md5(embedding::text) FROM chunks").fetchall()
+    for name in names:
+        rows = conn.execute("SELECT id, doc_id, page, content, md5(embedding::text) FROM bundle_chunks WHERE bundle = %s",
+                            (name,)).fetchall()
+        assert copy_problems(rows, prod) == [], name
 
 
 @pytest.mark.integration
@@ -246,14 +270,14 @@ def test_bundle_diag_ids_in_bundle(conn):
     names = stored_bundles(conn)
     if not names:
         pytest.skip("저장된 실험 조각 한 벌이 없음")
-    from measure.v17_bundle import SAME_TEXT_BUNDLES
+    from measure.v17_bundle import COPY_BUNDLES, SAME_TEXT_BUNDLES
     for name in names:
         ids = {r[0] for r in conn.execute("SELECT id FROM bundle_chunks WHERE bundle = %s", (name,)).fetchall()}
         for m in load_models():
             got = fetch_manual_pages(conn, m["id"], diagnostic_pages(m), bundle=name)
             assert {c.id for c in got} <= ids, (name, m["id"])
-            # 다시 임베딩한 벌은 운영 번호를 그대로 쓰므로 1,000,000 이상 조건을 뺀다(v1.9, 사용자 승인 2026-11-20)
-            assert name in SAME_TEXT_BUNDLES or all(c.id >= MANUAL_ID_BASE for c in got), (name, m["id"])
+            # 다시 임베딩한 벌과 운영을 번호째 복사한 벌은 운영 번호를 그대로 쓰므로 1,000,000 이상 조건을 뺀다(v1.9, 사용자 승인 2026-11-20)
+            assert name in SAME_TEXT_BUNDLES | COPY_BUNDLES or all(c.id >= MANUAL_ID_BASE for c in got), (name, m["id"])
 
 
 def test_same_text_registry():  # 조각 설명 붙이기(v1.95) Task 2: 운영과 번호·글이 같고 임베딩만 다른 벌

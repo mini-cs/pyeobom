@@ -27,3 +27,20 @@ def test_manual_chunks_strip_after_clean_text(monkeypatch):
     _fake_pages(monkeypatch, [(3, "(cid:1)3\n세탁조 청소는 한 달에 한 번 하세요.")])
     chunks, _ = build_chunks(MANUAL)
     assert chunks == [(3, "세탁조 청소는 한 달에 한 번 하세요.")]
+
+
+# ── 읽은 글 끼워 넣기(사진으로 묻기 1단계 Task 1) ──
+def test_manual_chunks_use_read_text(monkeypatch, tmp_path):
+    from ingest import read_pages
+    monkeypatch.setattr(read_pages, "READ_DIR", tmp_path / "read")
+    monkeypatch.setattr(read_pages, "MANIFEST", tmp_path / "read_pages.json")
+    pages = [(3, "3\n세탁조 청소는 한 달에 한 번 하세요."), (4, "깨짐")]
+    _fake_pages(monkeypatch, pages)
+    (tmp_path / "read_pages.json").write_text("{}", encoding="utf-8")
+    before, _ = build_chunks(MANUAL)
+    path = read_pages.page_path(MANUAL["id"], 4)
+    path.parent.mkdir(parents=True)
+    path.write_bytes("배수 필터를 확인하세요.".encode("utf-8"))
+    read_pages.write_manifest(MANUAL["id"], [4])
+    after, _ = build_chunks(MANUAL)
+    assert after == [before[0], (4, "배수 필터를 확인하세요.")] and before[0][0] == 3
