@@ -36,7 +36,7 @@ def overlay(doc_id: str, pages: list[tuple[int, str]], *, read_dir: Path | None 
             data = _read(doc_id, page, read_dir)
             if hashlib.sha256(data).hexdigest() != listed[str(page)]:
                 raise ValueError(f"읽은 글이 목록의 해시와 다름: {doc_id} {page}쪽")
-            text = data.decode("utf-8")
+            text = data.decode("utf-8-sig")
             if text.strip() == NO_TEXT:
                 text = ""
         result.append((page, text))

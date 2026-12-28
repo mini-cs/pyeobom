@@ -157,7 +157,7 @@ def to_plain(tool: str, text: str) -> str:
 def _node_ocr(tool: str, pngs: list[Path]) -> list[dict]:
     done = subprocess.run(["node", str(ROOT / "measure" / "page_ocr.mjs"), tool, *map(str, pngs)],
                           stdout=subprocess.PIPE, encoding="utf-8", check=True)
-    return [json.loads(line) for line in done.stdout.splitlines()]
+    return [json.loads(line) for line in done.stdout.split("\n") if line]
 
 
 def run(tool: str, estimate_usd: float | None) -> None:
