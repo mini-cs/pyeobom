@@ -118,6 +118,25 @@ def test_first_page_over_estimate_stops(tmp_path):
     assert len(calls) == 1 and (tmp_path / "out" / "001.txt").exists()  # 값을 치른 첫 쪽은 남긴다
 
 
+def test_raised_page_limit_reads_on_without_reading_again(monkeypatch, tmp_path):
+    client, calls = _client(input_tokens=6000, output_tokens=2000)
+    monkeypatch.setattr(page_reader, "_client", lambda: client)
+    argv = ["--doc-id", "manual-x", "--pdf", _pdf(tmp_path, [(300, 400)] * 3), "--pages", "1-3", "--effort", "none",
+            "--estimate-usd", "0.01", "--out", str(tmp_path / "out")]
+    with pytest.raises(SystemExit):
+        page_reader.main(argv)
+    page_reader.main([*argv, "--page-limit-usd", "0.002"])
+    assert len(calls) == 3 and len(list((tmp_path / "out").glob("*.txt"))) == 3
+
+
+@pytest.mark.parametrize("limit", ["0", "-1", "nan", "inf", "0.31", "x"])
+def test_page_limit_outside_budget_is_refused(monkeypatch, limit):
+    monkeypatch.setattr(page_reader, "_client", lambda: pytest.fail("client를 만들면 안 됨"))
+    with pytest.raises(SystemExit):
+        page_reader.main(["--doc-id", "manual-x", "--pdf", "x.pdf", "--pages", "1", "--effort", "none",
+                          "--estimate-usd", "0.01", "--page-limit-usd", limit])
+
+
 def test_api_error_stops_with_name_only(tmp_path):
     client, calls = _client(error=ConnectionError("비밀 글"))
     with pytest.raises(SystemExit) as e:

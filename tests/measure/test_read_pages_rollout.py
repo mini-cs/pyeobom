@@ -53,10 +53,16 @@ class FakeConn:
         verb = " ".join(sql.split())
         if "doc_id = %s" in verb:  # 가짜 연결은 넘긴 값만 보므로 조건 글은 여기서 본다(틀리면 다른 쪽까지 지워진다)
             assert "(doc_id = %s AND page = ANY(%s)) OR (doc_id = %s AND page = ANY(%s))" in verb
-        if self.in_block and verb.startswith("SELECT id, doc_id"):
+        if self.in_block and verb.startswith("SELECT id, doc_id") and "FROM chunks" in verb:
             assert verb.endswith("FOR UPDATE")  # 견준 뒤 지우기 전에 다른 연결이 바꾸지 못하게
         if verb.startswith("SELECT 1 FROM bundle_chunks"):
             self._result = [(1,)] if self._exists else []
+        elif verb.startswith("SELECT id, doc_id, page, content FROM bundle_chunks"):
+            assert verb.endswith("WHERE bundle = %s AND id >= %s ORDER BY id")
+            self._result = sorted(r[1:5] for r in self.bundle if r[0] == params[0] and r[1] >= params[1])
+        elif verb.startswith("SELECT count(*) FROM bundle_chunks"):
+            assert verb.endswith("WHERE bundle = %s AND id = %s AND embedding = %s::vector")
+            self._result = [(sum(r[:2] == tuple(params[:2]) and json.loads(r[5]) == json.loads(params[2]) for r in self.bundle),)]
         elif verb.startswith("SELECT to_regclass"):
             self._result = [(None if self._variants is None else "chunk_variants",)]
         elif verb.startswith("SELECT count(*) FROM chunk_variants"):
@@ -99,6 +105,13 @@ class FakeConn:
 
 def _writes(conn):
     return [x for x in conn.log if x in ("copy", "bundle-insert", "delete", "insert")]
+
+
+def _copied(rows=ROWS, *, new=NEW, **kw):
+    """복사본에 새 조각이 이미 저장된 연결."""
+    conn = FakeConn(rows, **kw)
+    conn.bundle = [(BUNDLE, MANUAL_ID_BASE + i, c.doc_id, c.page, c.content, c.embedding) for i, c in enumerate(new)]
+    return conn
 
 
 def _backup(tmp_path, conn=None):
@@ -206,7 +219,7 @@ def test_apply_needs_user_approved(monkeypatch, cmd):
 
 def test_apply_replaces_only_target_rows(tmp_path):
     path, sha = _backup(tmp_path)
-    conn = FakeConn()
+    conn = _copied()
     assert apply_new(conn, NEW, path, sha) == {"deleted": 4, "inserted": 3}
     kept = [r for r in ROWS if r not in OLD]
     assert conn.chunks[:4] == kept and [r[1:] for r in conn.chunks[4:]] == [(c.doc_id, c.page, c.content, c.embedding) for c in NEW]
@@ -222,14 +235,32 @@ def test_apply_stops_on_backup_hash_mismatch(tmp_path):
         assert conn.log == []
 
 
+@pytest.mark.parametrize("measured", [
+    [], [*NEW[:2], NewChunk(WD, 80, "다른 글", "[1.3]")], [*NEW[:2], NewChunk(WD, 80, "읽은 안내", "[9]")],
+    NEW[:2], [*NEW, NEW[2]], [NEW[0], NEW[2], NEW[1]], [*NEW[:2], NewChunk(WD, 79, "읽은 안내", "[1.3]")],
+], ids=["none", "content", "embedding", "less", "more", "order", "page"])
+def test_apply_stops_when_copy_differs_from_new_chunks(tmp_path, measured):  # 잰 조각과 내보내는 조각이 같아야 한다
+    path, sha = _backup(tmp_path)
+    conn = _copied(new=measured)
+    with pytest.raises(SystemExit, match="복사본"):
+        apply_new(conn, NEW, path, sha)
+    assert _writes(conn) == [] and conn.chunks == ROWS
+
+
+def test_apply_compares_embedding_as_vector(tmp_path):
+    path, sha = _backup(tmp_path)
+    conn = _copied(new=[NewChunk(c.doc_id, c.page, c.content, c.embedding.replace("]", "0]")) for c in NEW])  # [1.1]과 [1.10]
+    assert apply_new(conn, NEW, path, sha) == {"deleted": 4, "inserted": 3}
+
+
 @pytest.mark.parametrize("change", ["content", "id", "more", "less"])
 def test_apply_stops_when_production_changed(tmp_path, change):
     path, sha = _backup(tmp_path)
     rows = {"content": [(*r[:3], "바뀐 글", r[4]) if r[0] == 601 else r for r in ROWS],
             "id": [(700, *r[1:]) if r[0] == 601 else r for r in ROWS],
             "more": [*ROWS, (604, WD, 80, "더해진 조각", "[0.9]")], "less": [r for r in ROWS if r[0] != 603]}[change]
-    conn = FakeConn(rows)
-    with pytest.raises(SystemExit) as e:
+    conn = _copied(rows)
+    with pytest.raises(SystemExit, match="백업") as e:
         apply_new(conn, NEW, path, sha)
     assert _writes(conn) == [] and conn.chunks == rows and conn.log[-1] == "rollback" and "바뀐" not in str(e.value)
 
@@ -237,7 +268,7 @@ def test_apply_stops_when_production_changed(tmp_path, change):
 @pytest.mark.parametrize("lose", ["delete", "insert"])
 def test_apply_rolls_back_on_count_mismatch(tmp_path, lose):
     path, sha = _backup(tmp_path)
-    conn = FakeConn(lose=(lose,))
+    conn = _copied(lose=(lose,))
     with pytest.raises(RuntimeError):
         apply_new(conn, NEW, path, sha)
     assert conn.log[-1] == "rollback" and conn.chunks == ROWS
@@ -253,7 +284,7 @@ def test_restore_rolls_back_on_count_mismatch(tmp_path):
 
 def test_restore_puts_back_original_ids(tmp_path):
     path, sha = _backup(tmp_path)
-    conn = FakeConn()
+    conn = _copied()
     apply_new(conn, NEW, path, sha)
     assert restore(conn, path, sha) == {"deleted": 3, "restored": 4}
     assert sorted(conn.chunks, key=lambda r: r[0]) == ROWS  # 번호 · 글 · 임베딩 그대로
@@ -269,7 +300,7 @@ def _copy_rows():
 def test_copy_rules_hold_before_and_after_apply(tmp_path):
     assert copy_problems(_copy_rows(), ROWS) == []
     path, sha = _backup(tmp_path)
-    conn = FakeConn()
+    conn = _copied()
     apply_new(conn, NEW, path, sha)
     assert copy_problems(_copy_rows(), conn.chunks) == []  # 운영 조각을 바꾼 뒤(Task 7)
     new_model = [*conn.chunks, (950, "manual-samsung-ww90t", 5, "새 모델", "[2]")]
