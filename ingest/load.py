@@ -6,6 +6,7 @@ from ingest.clean import clean_text, drop_out_of_scope
 from ingest.html import extract_html
 from ingest.page_marker import strip_page_marker
 from ingest.pdf import extract_pages
+from ingest.read_pages import overlay
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -20,7 +21,8 @@ def chunks_with_sources(doc: dict) -> tuple[list[tuple[int | None, str, str]], i
     path = str(ROOT / doc["file"])
     if doc["doc_type"] == "manual":
         # 쪽 표시(앞 20자 안 쪽 번호)를 지운다: v1.7 결정기록 032, 측정한 strip_800과 같은 흐름(끝 검사 끔)
-        pages = [(page, strip_page_marker(clean_text(text), page)[0]) for page, text in extract_pages(path)]
+        pages = [(page, strip_page_marker(clean_text(text), page)[0])
+                 for page, text in overlay(doc["id"], extract_pages(path))]
         source = dict(pages)
         return [(page, t, source[page]) for page, t in chunk_pages(pages)], 0  # 조각은 쪽을 넘지 않는다
     text = extract_html(path, doc["content_selector"], doc["title"])

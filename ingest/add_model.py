@@ -20,6 +20,7 @@ from ingest.clean import clean_text
 from ingest.load import ROOT
 from ingest.page_marker import count_remaining_markers, strip_page_marker
 from ingest.pdf import extract_pages
+from ingest.read_pages import overlay
 
 DOCUMENTS = ROOT / "data" / "documents.json"
 MODELS = ROOT / "data" / "models.json"
@@ -43,7 +44,7 @@ def _get_conn():
 # ── 검사 ──
 def check_document(doc: dict, *, extract=extract_pages) -> dict:
     """글자 없는 PDF(30자 미만 쪽이 절반 넘음)와 남은 쪽 표시(적재와 같은 지우기 뒤)를 본다(설계 9.2)."""
-    pages = extract(str(ROOT / doc["file"]))
+    pages = overlay(doc["id"], extract(str(ROOT / doc["file"])))
     empty = [page for page, text in pages if len(re.sub(r"\s", "", text)) < MIN_CHARS]
     remaining = []
     for page, text in pages:  # 적재(ingest/load.py)와 같은 흐름으로 지운 뒤 센다
@@ -59,7 +60,7 @@ def error_code_candidates(doc: dict, *, extract=extract_pages) -> list[str]:
     """설명서 글에서 코드처럼 생긴 글자(4E·DE·CH10)를 처음 나온 순서로. 사람이 error_codes.json을 채울 때 본다."""
     from app.retrieval.search import extract_code_tokens  # 질문의 코드 뽑기와 같은 규칙(가져다 쓰기만)
     found = []
-    for _, text in extract(str(ROOT / doc["file"])):
+    for _, text in overlay(doc["id"], extract(str(ROOT / doc["file"]))):
         found += [t for t in extract_code_tokens(text) if t not in found]
     return found
 
