@@ -79,9 +79,6 @@
     ],
     "official_url": "https://www.samsungsvc.co.kr/download",
     "model_name_hint": "제품에 붙은 라벨(옆면·뒷면 등)에서 모델명을 확인하세요. 위치는 제품마다 달라요",
-    "diagnostic_refs": [
-      "manual:47",
-      "manual:48"
-    ]
+    "diagnostic_refs": []
   }
 ]
