@@ -142,6 +142,16 @@ def _client():
     return openai.OpenAI(api_key=get_settings().openai_api_key, timeout=TIMEOUT_SECONDS, max_retries=0)
 
 
+def checked_client(estimate_usd: float):
+    """예상 비용과 요청문 해시를 본 뒤에만 client를 만든다."""
+    # 장부의 앞 줄들과 더하는 검사는 실행하기 전에 사람이 한다. 여기서는 이 실행 하나가 상한 안인지만 본다
+    if not (estimate_usd > 0 and check_budget([], estimate_usd, cap_usd=CAP_USD)):
+        raise SystemExit(f"예상 비용이 없거나 장부 상한 {CAP_USD}달러를 넘어 부르지 않음")
+    if prompt_sha256() != PROMPT_SHA256:
+        raise SystemExit("요청문 해시가 적어 둔 값과 다름")
+    return _client()
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="python -m ingest.page_reader")
     p.add_argument("--doc-id", required=True, help="저장할 자리에만 쓴다(documents.json에 없어도 됨)")
@@ -151,13 +161,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--estimate-usd", type=float, required=True, help="장부(docs/평가/photo.md)에 적은 예상 비용")
     p.add_argument("--out", type=Path)
     a = p.parse_args(argv)
-    # 장부의 앞 줄들과 더하는 검사는 실행하기 전에 사람이 한다. 여기서는 이 실행 하나가 상한 안인지만 본다
-    if not (a.estimate_usd > 0 and check_budget([], a.estimate_usd, cap_usd=CAP_USD)):
-        raise SystemExit(f"예상 비용이 없거나 장부 상한 {CAP_USD}달러를 넘어 부르지 않음")
-    if prompt_sha256() != PROMPT_SHA256:
-        raise SystemExit("요청문 해시가 적어 둔 값과 다름")
+    client = checked_client(a.estimate_usd)
     try:
-        read_to_files(a.pdf, parse_pages(a.pages), a.out or page_path(a.doc_id, 1).parent, effort=a.effort, client=_client())
+        read_to_files(a.pdf, parse_pages(a.pages), a.out or page_path(a.doc_id, 1).parent, effort=a.effort, client=client)
     except ValueError as e:
         raise SystemExit(str(e)) from None
 
