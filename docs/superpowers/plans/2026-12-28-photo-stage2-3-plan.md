@@ -45,7 +45,7 @@
 2. 라벨 뒷글자(`.AKOR`, `/KR`)에 든 글자가 별표에 걸려 다른 모델로 이어지는 것 → 첫 점 · 빗금 앞부분만 견준다 (Task 1 `test_suffix_is_not_matched`)
 3. 사진을 읽는 동안 사용자가 다른 모델로 바꾸거나 새 대화를 여는 것 → 늦게 온 결과를 버린다 (Task 5 `test_late_result_is_dropped_after_model_change`)
 4. Vercel 횟수 제한이 JSON이 아닌 429를 돌려주는 것 → 질문 · 되묻기 · 사진 화면이 모두 "잠깐 뒤에 다시 시도해 주세요"를 보여 준다 (Task 4 · 5 `test_429_html_body_shows_retry`)
-   - (이어 적음, 2026-12-29) 결정 (314)로 질문과 되묻기에는 제한이 없어졌지만, 429 화면과 테스트는 그대로 둔다. 사진의 429 화면은 (315)로 Task 8 Step 2-1에서 고친다
+   - (이어 적음, 2026-12-29) 결정 (314)로 질문과 되묻기에는 제한이 없어졌지만, 429 화면과 테스트는 그대로 둔다. 사진의 429 화면은 (315)로 Task 8 Step 2-1에서 고치므로, 같은 테스트 안의 사진 부분도 그때 함께 고친다
 5. 브라우저가 풀지 못하는 그림(깨진 파일, HEIC를 못 여는 브라우저)을 고르는 것 → 서버로 보내지 않고 "이 사진은 열 수 없어요"와 다시 고르기를 보여 준다 (Task 4 `test_undecodable_file_shows_message`)
 
 ## 자료 (채팅 Claude가 만들어 넣어 둔 것)
@@ -317,6 +317,7 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
   - 6절에 더함: "<켜는 날>: 사진에서 글자를 읽는 일도 OpenAI에 맡겨요. 사진은 저장하지 않아요."
   - 이 문장들이 그날의 OpenAI 공식 문서와 맞는지 채팅 Claude가 다시 확인한다
 - [ ] **Step 2:** 운영 설정과 그 테스트, README, `.env.example`. 새 눈 검토 → PR
+  - (이어 적음, 2026-12-29) 아래 Step 2-1을 이 검토와 PR보다 먼저 끝낸다
 - [ ] **Step 2-1: 횟수 제한 화면.** (이어 적음, 2026-12-29) 사용자 결정 (315)
   - **고칠 파일:** `public/js/photo.js`, `public/app.js`, `public/index.html`, `public/styles.css`. 테스트: `tests/web/js/photo.test.mjs`, `tests/web/test_ui_photo_label.py`, `tests/web/test_ui_photo_display.py`(chromium과 webkit)
   - **잠그는 때:** 사진 요청이 429를 받은 뒤에만 잠근다. 이 브라우저의 기록만 보고 미리 막지 않는다. 라벨과 표시창은 같은 주소라 횟수를 함께 세므로 잠금도 함께 한다
