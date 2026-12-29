@@ -8,6 +8,7 @@ from app.catalog.routes import router as catalog_router
 from app.core.config import get_settings
 from app.core.errors import make_error
 from app.notify.routes import router as notify_router
+from app.photo.routes import enabled_kinds, router as photo_router
 from app.wake.routes import router as wake_router
 
 
@@ -30,10 +31,12 @@ def create_app() -> FastAPI:
             e = make_error("LOGIN_UNAVAILABLE")
             return JSONResponse(status_code=e.status, content={"error_code": e.code, "message": e.message})
         return ({"supabase_url": s.supabase_url, "supabase_anon_key": s.supabase_anon_key}
-                | ({"reask": True} if s.reask_model else {}))  # 되묻기(v4.1)가 켜졌는지만. 모델 이름은 보내지 않는다
+                | ({"reask": True} if s.reask_model else {})  # 되묻기(v4.1)가 켜졌는지만. 모델 이름은 보내지 않는다
+                | ({"photo": kinds} if (kinds := enabled_kinds(s)) else {}))  # 사진으로 묻기(v4.2)에서 켜진 종류만
 
     app.include_router(catalog_router)
     app.include_router(ask_router)
+    app.include_router(photo_router)
     app.include_router(notify_router)
     app.include_router(wake_router)
     register_error_handlers(app)

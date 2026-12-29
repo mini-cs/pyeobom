@@ -6,6 +6,7 @@ import { wheelToScroll } from "./js/wheel.js";
 import { docLinks, evidenceLabel, groupCitations, offerText, warnings } from "./js/evidence.js";
 import { parentHash } from "./js/nav.js";
 import { mergePicked, replaceTurn, ro, searchedQuestion, withRo } from "./js/reask.js";
+import { BUSY, displayQuestion, sendPhoto, shrinkPhoto, typedQuestion } from "./js/photo.js";
 import {
   findExistingModel, hasSavedLogin, LOGIN_REQUIRED, requestErrorMessage, requestRow, requestView, sortRequests, summarizeRequests,
   UNAVAILABLE, validateRequest,
@@ -24,7 +25,7 @@ const ui = {
   modelTitle: $("model-title"), modelCards: $("model-cards"), chatTitle: $("chat-title"),
   form: $("ask-form"), question: $("question"), counter: $("counter"), send: $("send"),
   formError: $("form-error"), pii: $("pii-note"), saveNote: $("save-note"), status: $("chat-status"),
-  thread: $("thread"), suggestions: $("suggestions"),
+  thread: $("thread"), suggestions: $("suggestions"), camera: $("photo-display-open"),
 };
 const PLACEHOLDER = ui.question.placeholder;
 
@@ -59,6 +60,12 @@ function storage() {
 const modelsReady = fetch("/api/models")
   .then((res) => { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
   .catch(() => []);
+
+// 공개 설정(켜진 기능)은 처음 필요할 때 한 번만 받는다. 받지 못하면 그때만 꺼진 것으로 보고, 다음에 다시 받는다
+let configOnce = null;
+const publicConfig = () => (configOnce ??= fetch("/api/public-config")
+  .then((res) => { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+  .catch(() => { configOnce = null; return {}; }));
 
 // ── 주소 ──
 function parseRoute(hash) {
@@ -99,7 +106,9 @@ async function render(focus) {
   }
   if (route.screen === "request") prepareRequest(route.appliance);
   if (route.screen === "requests") clearRequests();
+  resetLabel();  // 화면을 옮기면 읽던 라벨 사진은 버린다
   show(route.screen, focus);
+  if (route.screen === "category") showLabelCard();
   if (route.screen === "category") updateDots();
   const models = await modelsReady;
   if (id !== renderId) return;  // 그사이 다른 화면으로 옮겼으면 버린다
@@ -216,6 +225,259 @@ ui.tiles.addEventListener("click", (e) => {
 ui.tiles.addEventListener("scroll", updateDots, { passive: true });
 window.addEventListener("resize", () => { if (!ui.tiles.closest(".screen").hidden) updateDots(); });
 
+// ── 사진으로 묻기(v4.2). 읽은 결과는 메모리에만 두고 저장하지 않는다 ──
+const PHOTO = {
+  loading: "글자를 읽고 있어요", retake: "다시 찍기", retry: "다시 시도", pick: "직접 고르기",
+  read: "이렇게 읽었어요", unlisted: "설명서 목록에 없는 글자예요", unreadable: "글자를 읽지 못했어요",
+  edit: "고치기", write: "직접 적기", editTitle: "읽은 글자 고치기", field: "표시창에 보이는 글자", blank: "글자를 적어 주세요",
+};
+const PHOTO_WAIT_MS = 30_000;  // 서버의 읽기 제한 15초에 느린 휴대폰 인터넷으로 올리는 시간을 더함
+
+const photoOn = async (kind) => (await publicConfig()).photo?.includes(kind) === true;
+
+// 줄여서 보내고 답을 받는다. stop.abort()면 멈춘다. onShrunk에는 보낼 사진을 준다
+async function readPhoto(file, stop, options, onShrunk = () => {}) {
+  const blob = await shrinkPhoto(file);
+  onShrunk(blob);
+  const timer = setTimeout(() => stop.abort(), PHOTO_WAIT_MS);
+  try {
+    return await sendPhoto(blob, { ...options, signal: stop.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function openPicker(input) {
+  input.value = "";  // 같은 사진을 다시 골라도 change가 오게
+  input.click();
+}
+
+function photoButton(text, onClick, main = false) {
+  const b = el("button", main ? "pill" : "pill pill-white", text);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function photoLoading() {
+  const wait = el("div", "loading");
+  wait.append(el("span", null, PHOTO.loading), el("div", "progress"));
+  return wait;
+}
+
+function photoActions(...buttons) {
+  const row = el("div", "photo-actions");
+  row.append(...buttons);
+  return row;
+}
+
+function photoBox(title, ...content) {
+  const box = el("div", "photo-box");
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", title);
+  box.tabIndex = -1;
+  box.append(...content);
+  return box;
+}
+
+// 그 자리에 있던 포커스만 상자로 옮긴다(제목이 읽힌다). 그사이 다른 곳을 쓰고 있으면 옮기지 않고 알림 칸으로만 알린다
+function announceBox(box, areas, status) {
+  const active = document.activeElement;
+  const move = !active || active === document.body || areas.some((area) => area.contains(active));
+  status.textContent = move ? "" : box.getAttribute("aria-label");
+  if (move) box.focus({ preventScroll: true });
+  box.scrollIntoView({ block: "nearest" });
+}
+
+// 라벨 사진으로 모델 찾기(설계 5-2): 카드 자리에 읽는 중 → 결과 상자
+const label = {
+  area: $("photo-label"), start: $("photo-label-start"), open: $("photo-label-open"),
+  file: $("photo-label-file"), box: $("photo-label-box"), status: $("photo-label-status"),
+};
+let labelStop = null;  // 읽는 중인 요청. 바뀌었으면 늦게 온 답을 버린다
+let requestedName = "";  // 라벨에서 읽은 아직 없는 모델명. 요청 화면을 열 때 한 번 쓴다(주소에는 넣지 않는다)
+
+function resetLabel() {
+  labelStop?.abort();
+  labelStop = null;
+  label.box.replaceChildren();
+  label.status.textContent = "";
+  label.start.hidden = false;
+}
+
+async function showLabelCard() {
+  label.area.hidden = !(await photoOn("label"));
+}
+
+function labelView({ status, text, model_id: modelId }) {
+  const retake = photoButton(PHOTO.retake, () => openPicker(label.file));
+  const pick = photoButton(PHOTO.pick, pickByHand);
+  if (status === "matched") {
+    return [`${text} 맞나요?`, [photoButton("네, 이 모델로 시작", () => { location.hash = chatHash(modelId); }, true), retake, pick]];
+  }
+  if (status === "unsupported") {
+    retake.classList.add("pill-wide");
+    const kinds = Object.entries(APPLIANCES).map(([appliance, name]) => photoButton(name, () => {
+      requestedName = text;
+      location.hash = `#request/${appliance}`;
+    }));
+    return [`${text}는 아직 없어요`, [...kinds, retake], "가전 종류를 누르면 이 모델을 요청할 수 있어요"];
+  }
+  if (status === "choose") return ["모델을 하나로 정하지 못했어요", [pick]];
+  return ["모델명을 읽지 못했어요", [retake, pick]];
+}
+
+function pickByHand() {
+  resetLabel();
+  ui.tiles.querySelector(".tile").focus();
+}
+
+async function readLabel(file) {
+  resetLabel();
+  const stop = labelStop = new AbortController();
+  label.start.hidden = true;
+  label.box.replaceChildren(photoBox(PHOTO.loading, photoLoading()));
+  label.status.textContent = PHOTO.loading;
+  let view;
+  try {
+    view = labelView(await readPhoto(file, stop, { kind: "label" }));
+  } catch (e) {
+    const again = e.reason === "open" ? photoButton(PHOTO.retake, () => openPicker(label.file)) : photoButton(PHOTO.retry, () => readLabel(file));
+    view = [e.message, [again, photoButton(PHOTO.pick, pickByHand)]];
+  }
+  if (labelStop !== stop) return;  // 그사이 화면을 옮겼거나 다른 사진을 골랐으면 버린다
+  labelStop = null;
+  const [title, buttons, note] = view;
+  const box = photoBox(title, el("p", "reask-title", title), photoActions(...buttons));
+  if (note) {  // 상자에 포커스가 가면 안내 글도 읽히게 잇는다
+    const line = el("p", "photo-note", note);
+    line.id = "photo-label-note";
+    box.firstChild.after(line);
+    box.setAttribute("aria-describedby", line.id);
+  }
+  label.box.replaceChildren(box);
+  announceBox(box, [label.area], label.status);
+}
+
+label.open.addEventListener("click", () => openPicker(label.file));
+label.file.addEventListener("change", () => { if (label.file.files[0]) readLabel(label.file.files[0]); });
+
+// 표시창 사진으로 묻기(설계 5-3): 대화 아래 상자 하나. 대화를 바꾸거나 질문을 보내면 버린다
+const display = { file: $("photo-display-file"), slot: $("photo-display-box") };
+let shot = null;  // 지금 상자의 { stop, img(고른 사진) }. 바뀌었으면 늦게 온 답을 버린다
+
+async function showCamera(model) {
+  const washer = model.appliance === "washer";  // 에어컨 표시부에는 글자가 없다
+  if (!washer) ui.camera.hidden = true;
+  const on = washer && (await photoOn("display"));
+  if (chat.model !== model) return;
+  ui.camera.hidden = !on;
+  updateCounter();  // 버튼만큼 입력창이 좁아져 높이를 다시 잰다
+}
+
+function clearShot() {
+  if (!shot) return;
+  shot.stop.abort();
+  if (shot.img) URL.revokeObjectURL(shot.img.src);
+  shot = null;
+  display.slot.replaceChildren();
+  display.slot.hidden = true;
+  ui.status.textContent = "";
+  ui.suggestions.hidden = chat.entries.length > 0;
+}
+
+function photoRow(...text) {
+  const row = el("div", "photo-row");
+  if (shot.img) row.append(shot.img);
+  const side = el("div", "photo-text");
+  side.append(...text);
+  row.append(side);
+  return row;
+}
+
+function showShot(title, ...content) {
+  const box = photoBox(title, ...content);
+  display.slot.replaceChildren(box);
+  announceBox(box, [display.slot, ui.camera], ui.status);
+}
+
+function askShot(question) {
+  ui.question.focus({ preventScroll: true });  // 상자가 사라져도 키보드 포커스가 남게
+  ask(question);
+}
+
+const retakeShot = () => photoButton(PHOTO.retake, () => openPicker(display.file));
+
+function showRead({ status, text }) {
+  const sentence = status === "sentence";
+  const lines = [el("p", "photo-note", PHOTO.read), el("p", sentence ? "photo-read is-sentence" : "photo-read", text)];
+  if (status === "unlisted") lines.push(el("p", "photo-note", PHOTO.unlisted));
+  showShot(`${PHOTO.read} ${text}`, photoRow(...lines), photoActions(
+    photoButton(PHOTO.edit, () => editShot(text)),
+    photoButton(sentence ? "이 문장으로 찾기" : `${text}로 찾기`, () => askShot(displayQuestion(text, sentence ? "sentence" : "code")), true)));
+}
+
+function showShotFailure(message, again) {
+  showShot(message, photoRow(el("p", "reask-title", message)), photoActions(again, photoButton(PHOTO.write, () => editShot(""))));
+}
+
+function editShot(text) {
+  const input = el("input");
+  Object.assign(input, { id: "photo-display-text", type: "text", maxLength: 40, autocomplete: "off", spellcheck: false, value: text });
+  // 5C 같은 코드를 자판이 바꾸지 않게 하고, 엔터 글쇠에 찾기를 보인다
+  for (const [name, value] of [["autocorrect", "off"], ["autocapitalize", "off"], ["enterkeyhint", "search"]]) input.setAttribute(name, value);
+  const caption = el("label", null, PHOTO.field);
+  caption.htmlFor = input.id;
+  const error = el("p", "form-error");
+  error.setAttribute("role", "alert");
+  error.hidden = true;
+  const find = el("button", "pill", "찾기");
+  const form = el("form", "photo-form");
+  form.append(photoRow(caption, input), error, photoActions(find));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const question = typedQuestion(input.value);
+    if (question) return askShot(question);
+    showError(error, PHOTO.blank);
+    input.focus();
+  });
+  showShot(PHOTO.editTitle, form);
+  input.focus();
+}
+
+async function readDisplay(file) {
+  clearShot();
+  const mine = shot = { stop: new AbortController(), img: null };
+  const drawLoading = () => display.slot.replaceChildren(photoBox(PHOTO.loading, photoRow(photoLoading())));
+  drawLoading();
+  display.slot.hidden = false;
+  display.slot.scrollIntoView({ block: "nearest" });
+  ui.suggestions.hidden = true;
+  ui.status.textContent = PHOTO.loading;
+  let result = null;
+  let error = null;
+  try {
+    result = await readPhoto(file, mine.stop, { kind: "display", modelId: chat.model.id }, (blob) => {
+      if (shot !== mine) return;
+      mine.img = el("img", "photo-thumb");
+      mine.img.alt = "고른 사진";
+      // 사진이 그려져 상자가 커진 뒤에 자리를 다시 맞춘다(긴 대화에서 입력창에 가리지 않게)
+      mine.img.addEventListener("load", () => display.slot.firstChild?.scrollIntoView({ block: "nearest" }));
+      mine.img.src = URL.createObjectURL(blob);
+      drawLoading();
+    });
+  } catch (e) {
+    error = e;
+  }
+  if (shot !== mine) return;  // 그사이 대화를 바꿨거나 질문을 보냈으면 버린다
+  if (error) showShotFailure(error.message, error.reason === "open" ? retakeShot() : photoButton(PHOTO.retry, () => readDisplay(file)));
+  else if (result.status === "unreadable") showShotFailure(PHOTO.unreadable, retakeShot());
+  else showRead(result);
+}
+
+ui.camera.addEventListener("click", () => openPicker(display.file));
+display.file.addEventListener("change", () => { if (display.file.files[0]) readDisplay(display.file.files[0]); });
+
 // ── 모델 카드 ──
 function renderModelCards(appliance, models) {
   const mine = models.filter((m) => m.appliance === appliance);
@@ -284,6 +546,8 @@ function entriesFrom(turns) {
 function resetChat(model, conv) {
   chat = { model, conv, entries: entriesFrom(conv ? conv.turns : []), saved: !!conv };  // saved: 저장소에 있었던 대화
   setBusy(false);  // 기다리던 답은 원래 대화에 저장만 되고 이 화면은 막지 않는다
+  clearShot();
+  showCamera(model);
   ui.question.value = "";
   updateCounter();
   showFormError("");
@@ -332,7 +596,7 @@ function setBusy(on) {
   busy = on;
   // 꺼지는 버튼에 있던 키보드 포커스는 body로 떨어진다. 입력창으로 옮겨 둔다(계획 3 최종 검토 M2)
   if (on && document.activeElement === ui.send) ui.question.focus();
-  ui.send.disabled = on;
+  ui.send.disabled = ui.camera.disabled = on;
 }
 
 // 누르면 target을 펼치고 접는 한 줄(이전 답 접기·근거 접기 공용)
@@ -408,13 +672,7 @@ const REASK = {
   dismissed: "다른 말로 다시 물어보시면 한 번 더 찾아볼게요",
 };
 
-let reaskOn = null;  // 공개 설정은 처음 못 찾았을 때 한 번만 받는다. 받지 못하면 꺼진 것으로 본다
-function reaskEnabled() {
-  reaskOn ??= fetch("/api/public-config")
-    .then(async (res) => res.ok && (await res.json()).reask === true)
-    .catch(() => false);
-  return reaskOn;
-}
+const reaskEnabled = async () => (await publicConfig()).reask === true;
 
 const isLatest = (state, entry) => state === chat && chat.entries.at(-1) === entry;
 
@@ -489,6 +747,7 @@ async function suggestTerms(state, entry) {
 async function pickTerm(state, entry, term) {
   if (busy || !isLatest(state, entry)) return;
   const { terms } = entry.reask;
+  clearShot();
   entry.reask = { step: "picking" };
   setBusy(true);
   ui.status.textContent = "설명서를 펴 보는 중…";
@@ -514,7 +773,7 @@ async function pickTerm(state, entry, term) {
       renderChat();
     }
   } else {
-    entry.reask = { step: "failed", terms, message: data?.message || NETWORK_ERROR };
+    entry.reask = { step: "failed", terms, message: failMessage(res, data) };
   }
   if (state !== chat) return;
   ui.status.textContent = answered ? "답이 도착했어요" : "";  // 오류는 role="alert"로 알린다
@@ -647,6 +906,8 @@ function saveTurns(state, change) {
 
 const postJson = (url, body, signal) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 
+const failMessage = (res, data) => (res?.status === 429 ? BUSY : data?.message || NETWORK_ERROR);
+
 const isAnswer = (d) => d && !d.error_code && typeof d.answer === "string" && typeof d.question_masked === "string";
 
 async function ask(text, retryOf) {
@@ -655,6 +916,7 @@ async function ask(text, retryOf) {
   if (!question) return showFormError("질문을 입력해 주세요");
   if (question.length > MAX_LEN) return showFormError(`질문은 ${MAX_LEN}자 이내로 입력해 주세요`);
   showFormError("");
+  clearShot();
   ui.pii.hidden = true;  // 이전 질문의 안내가 남지 않게
   // 오류 턴은 앞 대화에도 화면에도 남기지 않는다(계획 기본값 1). 다시 시도는 같은 질문·같은 history
   const prev = retryOf ? retryOf.history : buildHistory(chat.entries.filter((e) => e.turn).map((e) => e.turn));
@@ -699,7 +961,7 @@ async function ask(text, retryOf) {
   } else {
     // 입력 오류는 고쳐서 다시 보내면 되고, 그 밖의 오류는 같은 질문으로 다시 시도한다
     const inputError = ["EMPTY_QUESTION", "QUESTION_TOO_LONG", "INVALID_MODEL", "INVALID_REQUEST"].includes(data?.error_code);
-    entry.error = { message: data?.message || NETWORK_ERROR, retry: !inputError };
+    entry.error = { message: failMessage(res, data), retry: !inputError };
     if (inputError && !ui.question.value) {
       ui.question.value = question;
       updateCounter();
@@ -836,6 +1098,11 @@ let existingModel = null;
 function prepareRequest(appliance) {  // 같은 가전이면 입력한 값은 그대로 두고 안내만 지운다(로그인하고 돌아와도 이어서 쓰게)
   if (appliance !== requestAppliance) req.form.reset();  // 다른 가전이면 앞 가전의 브랜드·모델명을 지운다
   requestAppliance = appliance;
+  if (requestedName) {  // 라벨 사진에서 읽은 모델명(v4.2). 보내는 것은 사용자가 한다
+    req.model.value = requestedName;
+    req.brand.value = "";  // 앞서 적은 다른 회사 이름과 섞이지 않게
+  }
+  requestedName = "";
   req.kind.textContent = APPLIANCES[appliance];
   req.error.hidden = req.exists.hidden = req.done.hidden = true;
   if ($("switch-confirm").open) $("switch-confirm").close();

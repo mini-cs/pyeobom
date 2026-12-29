@@ -160,6 +160,21 @@
         </div>
         <div class="dots" id="tile-dots"></div>
       </div>
+      <!-- 사진으로 묻기(v4.2): 라벨 사진으로 모델 찾기. 켜졌을 때만 보이고, 결과 상자는 app.js가 카드 자리에 그린다 -->
+      <section class="photo-find" id="photo-label" aria-labelledby="photo-label-title" hidden>
+        <h2 class="divider" id="photo-label-title"><span>모델명을 모른다면</span></h2>
+        <div class="photo-start" id="photo-label-start">
+          <button type="button" class="photo-card" id="photo-label-open">
+            <span class="icon icon-camera" aria-hidden="true"></span>
+            <span class="card-text"><span class="card-title">라벨 사진으로 바로 찾기</span>
+              <span class="card-meta">가전 종류를 고르지 않아도 돼요</span></span>
+            <span class="icon icon-chevron" aria-hidden="true"></span></button>
+          <p class="small-note">제조번호는 가리고 찍어도 돼요</p>
+        </div>
+        <input type="file" id="photo-label-file" accept="image/*" hidden>
+        <div id="photo-label-box"></div>
+        <p class="visually-hidden" id="photo-label-status" aria-live="polite"></p>
+      </section>
       <section class="recent" id="category-recent" aria-labelledby="category-recent-title" hidden>
         <h2 id="category-recent-title">최근 대화</h2>
         <ul class="conv-list"></ul>
@@ -227,6 +242,7 @@
     <!-- ④ 채팅(설계 2절 ④): 대화 목록, 대화가 없을 때 추천 카드, 아래 고정 입력창 -->
     <section class="screen chat" data-screen="chat" hidden>
       <div class="thread" id="thread"></div>
+      <div class="photo-slot" id="photo-display-box" hidden></div>
       <div class="suggestions" id="suggestions" role="group" aria-label="추천 질문"></div>
       <p class="visually-hidden" id="chat-status" aria-live="polite"></p>
       <form class="composer" id="ask-form" novalidate>
@@ -236,6 +252,10 @@
         <p class="notice" id="save-note" hidden><span class="icon icon-info" aria-hidden="true"></span>
           <span><strong>저장 안내</strong> <span>이 대화는 저장되지 않아요</span></span></p>
         <div class="composer-box">
+          <!-- 사진으로 묻기(v4.2): 켜져 있고 세탁기일 때만 보인다 -->
+          <button type="button" class="camera" id="photo-display-open" aria-label="표시창 사진으로 묻기" hidden>
+            <span class="icon icon-camera" aria-hidden="true"></span></button>
+          <input type="file" id="photo-display-file" accept="image/*" hidden>
           <label for="question" class="visually-hidden">질문</label>
           <textarea id="question" name="question" rows="1" maxlength="500" autocomplete="off"
                     placeholder="무엇이 궁금한가요?"></textarea>
