@@ -274,6 +274,32 @@ def test_suggestions_hide_while_box_is_open(start):
     expect(page.locator("#suggestions")).to_be_visible()
 
 
+def test_box_is_not_covered_by_composer_in_long_chat(lab, make_photo):
+    lab.ask_reply = lambda body: found(body, answer="가짜로 긴 답입니다(테스트). " * 60)
+    lab.reply = answer("listed", "5C")
+    page = lab.open()
+    open_chat(page)
+    for n in range(2):
+        page.locator("#question").fill(f"가짜 질문 {n}")
+        page.locator("#question").press("Enter")
+        expect(page.locator(".turn .answer")).to_have_count(n + 1)
+    page.evaluate("scrollTo(0, 0)")
+    lab.go.clear()
+    choose(page, make_photo())
+    expect(page.locator("#photo-display-box img")).to_be_visible()
+    gap = """() => document.querySelector('.composer').getBoundingClientRect().top
+        - document.querySelector('#photo-display-box .photo-box').getBoundingClientRect().bottom"""
+    page.wait_for_timeout(300)
+    assert page.evaluate(gap) >= 0  # 읽는 중
+    lab.go.set()
+    expect(button(page, "5C로 찾기")).to_be_visible()
+    page.wait_for_timeout(300)
+    assert page.evaluate(gap) >= 0  # 결과
+    button(page, "고치기").click()
+    page.wait_for_timeout(300)
+    assert page.evaluate(gap) >= 0  # 고치기 칸
+
+
 def test_only_question_text_is_stored(start):
     page = start(answer("listed", "5C"))
     button(page, "5C로 찾기").click()

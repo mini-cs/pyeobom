@@ -171,7 +171,7 @@ def test_loading_is_announced(lab, make_photo):
     expect(live).to_have_text("")  # 알림 칸은 미리 있어야 읽힌다
     choose(page, make_photo())
     expect(live).to_have_text(LOADING)
-    expect(page.locator("#photo-label .loading")).to_have_text(LOADING)
+    expect(page.locator("#photo-label .photo-box .loading")).to_have_text(LOADING)  # 결과와 같은 상자 안
     expect(page.locator("#photo-label .progress")).to_be_visible()
     expect(card(page)).to_be_hidden()
     lab.go.set()
