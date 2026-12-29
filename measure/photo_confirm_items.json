@@ -171,5 +171,90 @@
     "height": 1024
    }
   ]
+ },
+ "label": {
+  "browser": "chromium 156.0.8078.4",
+  "photos": [
+   {
+    "no": 1,
+    "model": "AF80F18D24CN",
+    "source_sha256": "4d21fed8e83119a410e3106a625fbad70b23bbc8b0bb78e978263863892ce990",
+    "sha256": "7cfed1f15edb06262eab0e9a9b186fe36f1a22132c5c039eb3f69f771063516e",
+    "width": 768,
+    "height": 1024
+   },
+   {
+    "no": 2,
+    "model": "AF80F18D24CN",
+    "source_sha256": "cb283aad849f86e36f25047b9b89cc364ba4c4438489b086f05d29cab1b7826c",
+    "sha256": "01ba83f56133c6775c6c6b1fe1d5e15d24a371a7c44d59fe1b6d0cb920d0cbde",
+    "width": 768,
+    "height": 1024
+   },
+   {
+    "no": 3,
+    "model": "AR60F06D1A1Q",
+    "source_sha256": "d7eda4e7f5c0c7c81825962c30b662d82577057cbab037f8e74335970719a65f",
+    "sha256": "8e7590301339d21b35d6bf03045da005498d6fa5c7f10dd0d6bda8b2a33398c2",
+    "width": 1024,
+    "height": 768
+   },
+   {
+    "no": 4,
+    "model": "AR60F06D1A1Q",
+    "source_sha256": "499db13ba10fece5f8ec9b52346bcba290e83102142debb366932a10c4ea8d88",
+    "sha256": "08cb865902fc29d1060cc822784a4f16220b949b35fa5a7b511fde3b36fb8d8f",
+    "width": 1024,
+    "height": 768
+   },
+   {
+    "no": 5,
+    "model": "AW05B5171GWA",
+    "source_sha256": "1851d7ad1e0f68c1cd56b173f9c4a17f23f68c0882bd9afe1bee8fadf3baf932",
+    "sha256": "3068f175aa5bd2beb33b6c055922da3c7c47329e860869245d1db36982137b5a",
+    "width": 768,
+    "height": 1024
+   },
+   {
+    "no": 6,
+    "model": "AW05B5171GWA",
+    "source_sha256": "3fc771e1c863d7d4da0f3f1db9641dfc3109227c4c333f488600ff4c4bb8cc0c",
+    "sha256": "8b649c640b218ed38124862f806cc28bdd5fbeafe767ada0345e0720b7aa8f96",
+    "width": 768,
+    "height": 1024
+   },
+   {
+    "no": 7,
+    "model": "FX24GNG",
+    "source_sha256": "6d2e9e741ec373a13ffbe5b56e353f17d9e9c2fb4d27152a3ec07df130e341de",
+    "sha256": "9122e8b0a143db93b63e5c29356e455dad262fef2bfa33c8b284330f4133f269",
+    "width": 768,
+    "height": 1024
+   },
+   {
+    "no": 8,
+    "model": "FX24GNG",
+    "source_sha256": "2c108a9ddcdb09082ea9ccfc938405c2ea841ddd47bfe16243e4e91644dc18e7",
+    "sha256": "9ab7e3ad00f2ad3036673be68616677cdb282fbdb923c563d531459017a77961",
+    "width": 768,
+    "height": 1024
+   },
+   {
+    "no": 9,
+    "model": "RH17VTS",
+    "source_sha256": "d71796fd2e138b63cb5391a6f346cd208fa32ebb92e03191201a9b4c35e41a5c",
+    "sha256": "89fa2b1c3392b4f975be04c64ae2492a0422a6ff983efc50ca59d0d6197f3e75",
+    "width": 768,
+    "height": 1024
+   },
+   {
+    "no": 10,
+    "model": "RH17VTS",
+    "source_sha256": "843ffcbca21784dee20e17dd49aa0faf02ed59115eb97f2e887dfc23514f2562",
+    "sha256": "b63cbb99fae0f53902527d7a868b5d5af9b485c088076310cb517fbff7ca2167",
+    "width": 768,
+    "height": 1024
+   }
+  ]
  }
 }
