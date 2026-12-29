@@ -59,6 +59,7 @@ def lab(tmp_path, monkeypatch):
         data = jpeg(gray=n)
         (source / "표시창사진" / f"{n:02d}.jpg").write_bytes(data)
         listing.append({"n": n, "file": f"표시창사진/{n:02d}.jpg", "sha256": sha(data)})
+    listing.insert(13, {"n": 13, "file": "표시창사진-여분/IMG_0001.jpg", "sha256": sha(b"extra")})  # 쓰지 않은 사진도 같은 번호로 적혀 있다
     for n, name in enumerate(LABELS):
         (source / "라벨사진" / name).write_bytes(jpeg(gray=100 + n))
     (source / "confirm.json").write_text(json.dumps(answers()), encoding="utf-8")
