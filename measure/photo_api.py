@@ -4,6 +4,7 @@
 오류 글에는 도구 이름 · 상태 코드 · 오류 종류만 적는다(키, 머리글, 주소, 응답 본문은 적지 않음).
 """
 import base64
+import hashlib
 import time
 import uuid
 from collections.abc import Callable, Mapping
@@ -12,7 +13,7 @@ import httpx
 import openai
 
 from app.core.config import Settings
-from app.photo.read import SCHEMAS, parse_read, prompt_text, read_photo
+from app.photo.read import PROMPT_DIR, SCHEMAS, parse_read, prompt_text, read_photo
 from ingest.page_reader import MODELS
 from measure.page_api import DAY_LIMIT, GEMINI_CONFIG, GEMINI_URL, RETRY_SECONDS, UPSTAGE_URL, PageApiError, _wait_seconds
 
@@ -25,6 +26,7 @@ MAX_OUTPUT_TOKENS = 1000
 UPSTAGE_PHOTO_USD = 0.0015 * 1.1  # 부가세 10% 포함
 UPSTAGE_GAP_SECONDS = 0.4  # 초당 3번까지
 CLOVA_HOST = ".ntruss.com"
+GEMINI_LABEL_SHA256 = "8177816297a37a7e4361cdb549458e3a5e457871efc9a75b396116d15f1f49fb"  # photo_label_v1.txt(LF)
 
 
 class _Again(Exception):
@@ -124,9 +126,19 @@ def _gemini_schema(what: str) -> dict:
     return {k: v for k, v in SCHEMAS[what].items() if k != "additionalProperties"}
 
 
+def _gemini_prompt(what: str) -> str:
+    """라벨은 앞의 도구들이 읽은 v1에 묶는다. app/photo/read.py의 라벨 요청문은 바뀔 수 있다."""
+    if what != "label":
+        return prompt_text(what)
+    data = (PROMPT_DIR / "photo_label_v1.txt").read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(data).hexdigest() != GEMINI_LABEL_SHA256:
+        raise SystemExit("요청문 해시가 적어 둔 값과 다름")
+    return data.decode("utf-8")
+
+
 def _gemini(what: str, jpeg: bytes, env: Mapping[str, str], client: httpx.Client) -> dict:
     body = _post("gemini-hydrogen", client, GEMINI_URL, {"x-goog-api-key": env["GEMINI_API_KEY"]}, json={
-        "systemInstruction": {"parts": [{"text": prompt_text(what)}]},
+        "systemInstruction": {"parts": [{"text": _gemini_prompt(what)}]},
         "contents": [{"role": "user", "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode()}}]}],
         "generationConfig": GEMINI_CONFIG | {"maxOutputTokens": MAX_OUTPUT_TOKENS, "responseMimeType": "application/json",
                                              "responseSchema": _gemini_schema(what)}})
