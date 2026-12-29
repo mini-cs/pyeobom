@@ -1,0 +1,12 @@
+{
+  "tool": "terra-low",
+  "photo_max_side": 1024,
+  "label_right_min": 8,
+  "display_right_min": 20,
+  "display_wrong_max": 2,
+  "answer_wrong_max": 2,
+  "display_mean_seconds_max": 3,
+  "wrong_link_max": 0,
+  "serial_max": 0,
+  "hallucination_max": 0
+}

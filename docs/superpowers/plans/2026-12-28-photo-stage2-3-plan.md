@@ -4,7 +4,7 @@
 
 **Goal:** 라벨 사진으로 모델을 찾고, 세탁기 표시창 사진에서 읽은 글자를 확인받아 질문으로 보내게 한다.
 
-**Architecture:** 화면이 사진을 1600px JPEG로 줄여 `POST /api/ask/photo` 하나로 보낸다. 서버는 AI에게 글자만 읽게 하고, 모델과 에러 코드를 맞추는 일은 코드가 한다. 읽은 글자는 사용자가 확인한 뒤에만 지금의 `/api/ask`로 간다. `PHOTO_MODEL`이 비면 모두 꺼진다.
+**Architecture:** 화면이 사진을 1600px(바로잡음, 2026-12-29) 결정 (306)으로 1024 JPEG로 줄여 `POST /api/ask/photo` 하나로 보낸다. 서버는 AI에게 글자만 읽게 하고, 모델과 에러 코드를 맞추는 일은 코드가 한다. 읽은 글자는 사용자가 확인한 뒤에만 지금의 `/api/ask`로 간다. `PHOTO_MODEL`이 비면 모두 꺼진다.
 
 **Tech Stack:** FastAPI, OpenAI Responses API, 순수 JS 모듈, Playwright(chromium · webkit), 비교용 httpx · RapidOCR · tesseract
 
@@ -27,7 +27,7 @@
 - 사진, 읽은 글, 답 글, 가이드와 설명서 그림은 저장소 · 커밋 메시지 · PR · 보고에 넣지 않는다. `measure/out/photo_read/`(git 밖)에만 두고 저장소에는 SHA-256과 숫자, 코드 글자(4C 같은 것)만 남긴다
 - 서버는 사진을 메모리에서만 다룬다. 파일 · DB · 실행 기록 · Langfuse에 사진도 읽은 글도 남기지 않는다. 추적에는 시간 · 토큰 · 코드가 정한 값만 넣는다
 - OpenAI에는 `store=False`로 보내고, 답은 정해진 JSON 모양만 받는다
-- 사진: 긴 변 1600px, JPEG, 2MB(2,097,152바이트)까지. 넘거나 JPEG가 아니면 AI를 부르지 않는다
+- 사진: 긴 변 1600px(바로잡음, 2026-12-29) 결정 (306)으로 1024, JPEG, 2MB(2,097,152바이트)까지. 넘거나 JPEG가 아니면 AI를 부르지 않는다
 - AI를 부르는 일은 `docs/평가/photo.md` 장부에 먼저 적고 `check_budget(cap_usd=0.70)`을 통과한 뒤 한다. OpenAI 잔액은 1달러 이상 남긴다. OpenAI 밖의 비용은 따로 적는다
 - 첫 사진 한 장의 실제 비용이 luna는 0.0010달러, terra는 0.00495달러(어림 0.0033의 1.5배)를 넘으면 멈추고 보고한다. luna의 어림은 0.00033달러다. 연습용이 모두 이 값이어도 확인용을 luna로 읽는 셈까지 0.6840965달러로 상한 안이다
 - 결과를 보고 다시 돌리거나 요청문 · 정답 · 세는 식을 고치지 않는다. 오류로 멈추면 원인을 보고하고 사용자가 정한다
@@ -41,7 +41,7 @@
 
 ## Review Focus
 
-1. 긴 변이 1600px보다 훨씬 큰 그림을 2MB 안에 담아 주소로 바로 보내는 것 → AI를 부르지 않고 거절한다(비용이 튀지 않는다) (Task 3 `test_oversized_pixels_rejected`)
+1. 긴 변이 1600px(바로잡음, 2026-12-29) 결정 (306)으로 1024보다 훨씬 큰 그림을 2MB 안에 담아 주소로 바로 보내는 것 → AI를 부르지 않고 거절한다(비용이 튀지 않는다) (Task 3 `test_oversized_pixels_rejected`)
 2. 라벨 뒷글자(`.AKOR`, `/KR`)에 든 글자가 별표에 걸려 다른 모델로 이어지는 것 → 첫 점 · 빗금 앞부분만 견준다 (Task 1 `test_suffix_is_not_matched`)
 3. 사진을 읽는 동안 사용자가 다른 모델로 바꾸거나 새 대화를 여는 것 → 늦게 온 결과를 버린다 (Task 5 `test_late_result_is_dropped_after_model_change`)
 4. Vercel 횟수 제한이 JSON이 아닌 429를 돌려주는 것 → 질문 · 되묻기 · 사진 화면이 모두 "잠깐 뒤에 다시 시도해 주세요"를 보여 준다 (Task 4 · 5 `test_429_html_body_shows_retry`)
@@ -211,7 +211,7 @@ def test_off_by_default(client): assert post(client, "label").status_code == 404
 def test_kind_not_enabled(client_label_only): assert post(client_label_only, "display", model="washer-lg-fx25").json()["error_code"] == "PHOTO_OFF"
 def test_too_large_stops_reading_body(client_on, reader): ...   # 2,097,153바이트 → 413, 읽기 함수가 불리지 않음
 def test_not_jpeg(client_on, reader): ...                       # PNG 바이트 → 400, 불리지 않음
-def test_oversized_pixels_rejected(client_on, reader): ...      # 머리에 6000×6000이라고 적힌 JPEG → 400, 불리지 않음(긴 변 1700까지 받음)
+def test_oversized_pixels_rejected(client_on, reader): ...      # 머리에 6000×6000이라고 적힌 JPEG → 400, 불리지 않음(긴 변 1700까지 받음) (바로잡음, 2026-12-29) 결정 (306)으로 1100까지
 def test_display_only_for_washers(client_on): ...               # 에어컨 모델 → 400 PHOTO_INVALID
 def test_unknown_model(client_on): ...                          # 400 INVALID_MODEL
 def test_serial_never_leaves(client_on): ...                    # 읽기가 이름 셋(하나는 모델명 모양이 아님)을 내도 응답에는 고른 하나만
@@ -234,7 +234,7 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
 **Interfaces:**
 - Consumes: Task 3의 응답, `/api/public-config`의 `photo`
 - Produces(`public/js/photo.js`):
-  - `fitSize(width, height, max = 1600) -> {width, height}`(작은 사진은 키우지 않음)
+  - `fitSize(width, height, max = 1600) -> {width, height}`(작은 사진은 키우지 않음) (바로잡음, 2026-12-29) 결정 (306)으로 1024
   - `shrinkPhoto(file) -> Promise<Blob>`(`createImageBitmap(file, {imageOrientation: "from-image"})`, 안 되면 `<img>`. JPEG 품질 0.85. 2MB를 넘으면 0.7로 한 번 더. 풀지 못하면 `PhotoError("open")`)
   - `sendPhoto(blob, {kind, modelId, signal}) -> Promise<object>`(JSON이 아닌 429도 `PhotoError("busy")`로)
   - `displayQuestion(text, kind) -> string` — 코드 `표시창에 5C 표시가 떠요`, 문장 `표시창에 "필터를 확인하세요" 표시가 떠요`(문장은 지어낸 보기)
@@ -245,7 +245,7 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
   - unsupported: "RH16TEST는 아직 없어요"와 [세탁기] [건조기] [에어컨]. 누르면 `#request/<종류>`가 열리고 모델명 칸이 채워지며, 보내지는 않음. 주소에 모델명이 없음
   - choose: "모델을 하나로 정하지 못했어요"와 [직접 고르기]
   - unreadable: "모델명을 읽지 못했어요"와 [다시 찍기] [직접 고르기]
-  - `test_undecodable_file_shows_message`(서버로 가는 요청 0), `test_429_html_body_shows_retry`, 읽는 동안 "글자를 읽고 있어요"가 `aria-live`로 읽힘, 보낸 본문이 JPEG이고 긴 변 1600 이하이며 EXIF가 없음(위치가 든 시험 사진으로)
+  - `test_undecodable_file_shows_message`(서버로 가는 요청 0), `test_429_html_body_shows_retry`, 읽는 동안 "글자를 읽고 있어요"가 `aria-live`로 읽힘, 보낸 본문이 JPEG이고 긴 변 1600(바로잡음, 2026-12-29) 결정 (306)으로 1024 이하이며 EXIF가 없음(위치가 든 시험 사진으로)
 - [ ] **Step 2:** 구현한다. 카드 글은 시안 그대로: 구분 줄 "모델명을 모른다면", 제목 "라벨 사진으로 바로 찾기", 설명 "가전 종류를 고르지 않아도 돼요". 카드 아래 한 줄 "제조번호는 가리고 찍어도 돼요". `<input type="file" accept="image/*">`에 `capture`는 넣지 않는다(사진첩에서도 고르게)
 - [ ] **Step 3:** 테스트 통과 → 커밋
 
@@ -280,7 +280,7 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
 - Produces: `python -m measure.photo_confirm prepare`(사진 확인과 대조 쪽), `read`(한 번만), `ask`(20번), `sheet`(판정지), `score`
 
 - [ ] **Step 1: 실패하는 테스트와 구현**
-  - `prepare`: 표시창 24장을 파일 이름의 번호로 `confirm.json`의 순서와 짝짓고(대화로 받은 사진에는 찍은 시각이 없다), `표시창사진-목록.json`의 SHA-256과 같은지 보고, 라벨 10장은 파일 이름에서 정답을 얻는다. 수가 다르거나 JPEG가 아니면 멈춘다. 화면과 같은 규칙(긴 변 1600, 품질 85)으로 줄이고 SHA-256을 적는다. 원본 그림과 찍은 사진을 나란히 둔 쪽을 git 밖에 만든다. **글자를 읽는 도구는 부르지 않는다**
+  - `prepare`: 표시창 24장을 파일 이름의 번호로 `confirm.json`의 순서와 짝짓고(대화로 받은 사진에는 찍은 시각이 없다), `표시창사진-목록.json`의 SHA-256과 같은지 보고, 라벨 10장은 파일 이름에서 정답을 얻는다. 수가 다르거나 JPEG가 아니면 멈춘다. 화면과 같은 규칙(긴 변 1600(바로잡음, 2026-12-29) 결정 (306)으로 1024, 품질 85)으로 줄이고 SHA-256을 적는다. 원본 그림과 찍은 사진을 나란히 둔 쪽을 git 밖에 만든다. **글자를 읽는 도구는 부르지 않는다**
   - `read`: 기준 숫자와 `prepare`의 해시가 커밋돼 있지 않으면 멈춘다. 두 번째 실행은 거절한다. 시간은 `read_photo` 호출만 잰다
   - `ask`: 확인용의 코드 20장 모두(WW90T 8장은 WW90T, LG 9장은 FX25와 FX21을 번갈아, 삼성 가이드 3장은 WD90H25). 질문 문장이 `photo.js`의 `displayQuestion`과 같은지 보는 테스트를 둔다
 - [ ] **Step 2:** 전체 테스트 한 번 → 새 눈 검토(보안: 본문 상한, 읽은 글이 새는 곳, 사진 속 명령) → push 전 점검 → PR. 꺼진 채로 병합한다
@@ -332,7 +332,7 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
 - 확인용 표시창 24장 가운데 8장(WW90T)은 도구들이 설명서 쪽 그림으로 이미 읽어 본 글자다. 그 결과를 알고 도구와 기준을 고르게 되므로, 처음 보는 자료의 결과로 볼 수 있는 것은 나머지 16장이다
 - 표시창 확인용은 실제 가전이 아니라 모니터에 띄운 공식 가이드와 설명서의 그림이다. 실제 표시창의 번짐 · 깜빡임 · 반사는 재지 못한다
 - 사진에 브라우저 탭 · 주소 줄 · 작업 표시줄 · 키보드가 함께 찍혔다. 도구가 표시창이 아닌 글자를 읽을 수 있다. 실제 가전 사진에는 없는 것이다
-- 사진은 대화로 올리며 2576×1932로 줄었다. 재는 규칙(긴 변 1600)보다 크다
+- 사진은 대화로 올리며 2576×1932로 줄었다. 재는 규칙(긴 변 1600(바로잡음, 2026-12-29) 결정 (306)으로 1024)보다 크다
 - 채팅 Claude는 재기 전에 사진을 보았다. 사진을 본 뒤 요청문 · 정답 · 세는 법을 바꾸지 않는다
 - 삼성 가이드 그림은 작아서(112×51 등) 키워 띄우면 흐리다. 실제보다 어려울 수 있다
 - LG 그림은 돋보기 모양의 빨간 테두리 안에 있다. 실제 사진에는 없는 것이다
