@@ -475,3 +475,16 @@ def test_clock_set_back_does_not_lock_longer(limited):  # 기기 시계를 뒤�
     page.evaluate("() => { const now = Date.now; Date.now = () => now() - 3600_000; }")
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     expect_locked(page, 10)
+
+
+def test_limit_fits_narrow_screen(limited):
+    page = limited(10, None)
+    page.set_viewport_size({"width": 320, "height": 700})
+    press_locked_camera(page)
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    text = page.locator("#question").bounding_box()
+    wait, send = camera(page).bounding_box(), page.locator("#send").bounding_box()
+    assert wait["x"] + wait["width"] <= text["x"] and text["x"] + text["width"] <= send["x"]
+    assert wait["height"] >= 44
+    # 숫자만큼 좁아진 칸에서도 안내 글이 한 줄이다
+    assert page.locator("#question").evaluate("(t) => t.scrollHeight <= t.clientHeight")
