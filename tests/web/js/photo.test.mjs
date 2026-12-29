@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { displayQuestion, fitSize, PhotoError, sendPhoto } from "../../../public/js/photo.js";
+import { displayQuestion, fitSize, PhotoError, sendPhoto, typedQuestion } from "../../../public/js/photo.js";
 
 test("fitSize: 긴 변 1024, 비율 그대로, 작은 사진은 그대로", () => {
   assert.deepEqual(fitSize(4032, 3024), { width: 1024, height: 768 });
@@ -14,6 +14,14 @@ test("fitSize: 긴 변 1024, 비율 그대로, 작은 사진은 그대로", () =
 test("displayQuestion: 코드와 문장", () => {
   assert.equal(displayQuestion("5C", "code"), "표시창에 5C 표시가 떠요");
   assert.equal(displayQuestion("필터를 확인하세요", "sentence"), '표시창에 "필터를 확인하세요" 표시가 떠요');
+});
+
+test("typedQuestion: 짧은 영문·숫자는 코드, 나머지는 문장, 빈칸은 없음", () => {
+  assert.equal(typedQuestion(" 5 c "), "표시창에 5C 표시가 떠요");
+  assert.equal(typedQuestion("CH237"), "표시창에 CH237 표시가 떠요");
+  assert.equal(typedQuestion("필터를   확인"), '표시창에 "필터를 확인" 표시가 떠요');
+  assert.equal(typedQuestion("CLEAN FILTER"), '표시창에 "CLEAN FILTER" 표시가 떠요');
+  assert.equal(typedQuestion("  "), "");
 });
 
 const withFetch = async (reply, run) => {

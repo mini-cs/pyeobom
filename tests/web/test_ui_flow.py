@@ -1791,7 +1791,7 @@ def test_found_and_other_brand_never_ask_terms(open_page):
         send(page, q)
         wait_turns(page, n)
     page.wait_for_load_state("networkidle")
-    assert r.calls == [] and r.config_hits == 0
+    assert r.calls == [] and r.config_hits == 1   # 공개 설정은 대화를 열 때 한 번 받는다(사진 버튼을 보일지, v4.2)
 
 
 def test_reask_box_copy_and_order(open_page):
