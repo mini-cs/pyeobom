@@ -4,7 +4,7 @@ const MAX_BYTES = 2 * 1024 * 1024;  // 서버 상한(app/photo/routes.py)
 export const BUSY = "잠깐 뒤에 다시 시도해 주세요";  // 횟수 제한(429). 방화벽이 막은 답은 JSON이 아니라 안내 글이 없다
 const LIMIT = 5;  // 사진은 10분에 5번까지(계획 Task 8 Step 2-1)
 const LIMIT_MS = 10 * 60_000;
-let answered = [];  // 429가 아닌 답을 받은 시각(최근 10분). 메모리에만 둔다
+let answered = [];  // 429가 아닌 답을 받은 시각(마지막 5개). 메모리에만 둔다
 const MESSAGES = {
   open: "이 사진은 열 수 없어요. 다른 사진을 골라 주세요",
   busy: BUSY,

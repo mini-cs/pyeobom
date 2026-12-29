@@ -275,7 +275,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
 .photo-read { font-size: var(--text-xl); line-height: var(--leading-tight); font-weight: var(--weight-bold); }
 .photo-read.is-sentence { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .photo-note, .photo-text label { font-size: var(--text-sm); color: var(--color-text-muted); }
-.photo-row .photo-text { gap: var(--space-2); }
+.photo-row .photo-text:has(> .reask-title) { gap: var(--space-2); }  /* 제목과 설명이 있는 상자만. 읽은 글 상자는 그대로 */
 .photo-row .reask-title, .photo-row .photo-note { text-wrap: pretty; word-break: keep-all; }
 /* 라벨 찍는 안내의 예시 그림 둘(사용자 결정 (318)) */
 .photo-example { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
