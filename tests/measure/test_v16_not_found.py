@@ -84,6 +84,14 @@ def test_classify_agrees_with_parse_and_verify(raw, reason):
     assert (classify(raw, CHUNKS)["reason"] in (PASS, FOUND_FALSE)) is (verified is not None)
 
 
+def test_classify_uses_the_same_quote_check():  # 떨어진 문장을 이어 붙인 인용(결정기록 054)도 같게 본다
+    steps = replace(P55, content="배수 필터를 청소하세요.\n그림 1 필터의 위치\n먼지 필터를 물로 씻으세요.")
+    joined = out(citations=[{"chunk_id": 83, "quote": "배수 필터를 청소하세요. 먼지 필터를 물로 씻으세요."}])
+    changed = out(citations=[{"chunk_id": 83, "quote": "배수 필터를 청소하세요. 먼지 필터를 솔로 씻으세요."}])
+    assert classify(joined, [steps])["reason"] == PASS and parse_and_verify(joined, [steps]) is not None
+    assert classify(changed, [steps])["reason"] == NOT_IN_CHUNK and parse_and_verify(changed, [steps]) is None
+
+
 def test_each_citation_is_judged_alone():
     raw = out(citations=[{"chunk_id": 55, "quote": QUOTE55}, {"chunk_id": 105, "quote": QUOTE72}])
     cites = classify(raw, CHUNKS)["citations"]
