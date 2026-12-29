@@ -1776,7 +1776,7 @@ def test_reask_off_no_terms_request(open_page, reask):
     send(page, "가짜 질문 2")
     wait_turns(page, 2)
     page.wait_for_load_state("networkidle")
-    assert r.config_hits == 1 and r.calls == []   # 공개 설정은 한 번 받고 기억한다
+    assert r.config_hits == (3 if r.config_status == 503 else 1) and r.calls == []   # 공개 설정은 한 번 받고 기억한다. 못 받으면 쓸 때마다 다시
 
 
 def test_reask_comes_back_after_config_failed_once(open_page):   # 대화를 열 때 한 번 못 받아도 되묻기가 꺼진 채 남지 않는다

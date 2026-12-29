@@ -61,9 +61,11 @@ const modelsReady = fetch("/api/models")
   .then((res) => { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
   .catch(() => []);
 
-// 공개 설정(켜진 기능)은 처음 필요할 때 한 번만 받는다. 받지 못하면 꺼진 것으로 본다
+// 공개 설정(켜진 기능)은 처음 필요할 때 한 번만 받는다. 받지 못하면 그때만 꺼진 것으로 보고, 다음에 다시 받는다
 let configOnce = null;
-const publicConfig = () => (configOnce ??= fetch("/api/public-config").then((res) => (res.ok ? res.json() : {})).catch(() => ({})));
+const publicConfig = () => (configOnce ??= fetch("/api/public-config")
+  .then((res) => { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+  .catch(() => { configOnce = null; return {}; }));
 
 // ── 주소 ──
 function parseRoute(hash) {
@@ -1096,7 +1098,10 @@ let existingModel = null;
 function prepareRequest(appliance) {  // 같은 가전이면 입력한 값은 그대로 두고 안내만 지운다(로그인하고 돌아와도 이어서 쓰게)
   if (appliance !== requestAppliance) req.form.reset();  // 다른 가전이면 앞 가전의 브랜드·모델명을 지운다
   requestAppliance = appliance;
-  if (requestedName) req.model.value = requestedName;  // 라벨 사진에서 읽은 모델명(v4.2). 보내는 것은 사용자가 한다
+  if (requestedName) {  // 라벨 사진에서 읽은 모델명(v4.2). 보내는 것은 사용자가 한다
+    req.model.value = requestedName;
+    req.brand.value = "";  // 앞서 적은 다른 회사 이름과 섞이지 않게
+  }
   requestedName = "";
   req.kind.textContent = APPLIANCES[appliance];
   req.error.hidden = req.exists.hidden = req.done.hidden = true;

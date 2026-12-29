@@ -159,8 +159,12 @@ def test_unsupported_name_clears_the_brand_typed_before(lab, make_photo):  # 앞
     lab.reply = answer("unsupported", "RH16TEST")
     page = lab.open()
     page.evaluate("location.hash = '#request/washer'")
+    expect(page.locator("#login-email")).to_be_visible()
+    page.keyboard.press("Escape")  # 로그인 창 뒤의 칸에는 적을 수 없다
+    expect(page.locator("#login-sheet")).to_be_hidden()
     page.locator("#request-brand").fill("엘지")
     page.locator("#request-model").fill("AAA111")
+    expect(page.locator("#request-brand")).to_have_value("엘지")
     page.evaluate("location.hash = '#category'")
     choose(page, make_photo())
     box(page, "RH16TEST는 아직 없어요").get_by_role("button", name="세탁기").click()

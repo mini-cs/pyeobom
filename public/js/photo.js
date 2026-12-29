@@ -46,6 +46,7 @@ export async function shrinkPhoto(file) {
     context.fillStyle = "white";  // JPEG에는 비치는 곳이 없어, 비치는 PNG가 검게 나오지 않게
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
+    image.close?.();  // 풀어 놓은 큰 사진을 바로 놓아준다(ImageBitmap만)
     const jpeg = (quality) => new Promise((resolve) => { canvas.toBlob(resolve, "image/jpeg", quality); });
     let blob = await jpeg(0.85);
     if (blob?.size > MAX_BYTES) blob = await jpeg(0.7);
