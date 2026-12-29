@@ -160,6 +160,21 @@
         </div>
         <div class="dots" id="tile-dots"></div>
       </div>
+      <!-- 사진으로 묻기(v4.2): 라벨 사진으로 모델 찾기. 켜졌을 때만 보이고, 결과 상자는 app.js가 카드 자리에 그린다 -->
+      <section class="photo-find" id="photo-label" aria-labelledby="photo-label-title" hidden>
+        <h2 class="divider" id="photo-label-title"><span>모델명을 모른다면</span></h2>
+        <div class="photo-start" id="photo-label-start">
+          <button type="button" class="photo-card" id="photo-label-open">
+            <span class="icon icon-camera" aria-hidden="true"></span>
+            <span class="card-text"><span class="card-title">라벨 사진으로 바로 찾기</span>
+              <span class="card-meta">가전 종류를 고르지 않아도 돼요</span></span>
+            <span class="icon icon-chevron" aria-hidden="true"></span></button>
+          <p class="small-note">제조번호는 가리고 찍어도 돼요</p>
+        </div>
+        <input type="file" id="photo-label-file" accept="image/*" hidden>
+        <div id="photo-label-box"></div>
+        <p class="visually-hidden" id="photo-label-status" aria-live="polite"></p>
+      </section>
       <section class="recent" id="category-recent" aria-labelledby="category-recent-title" hidden>
         <h2 id="category-recent-title">최근 대화</h2>
         <ul class="conv-list"></ul>

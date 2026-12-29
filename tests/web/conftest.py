@@ -61,10 +61,9 @@ def photo_file(width=2000, height=1500, name="가짜.jpg", exif=False):
     """코드로 만든 시험 사진. exif면 위치(0, 0)와 옆으로 누운 방향(6)을 넣는다."""
     data, image = io.BytesIO(), Image.new("RGB", (width, height), "silver")
     info = Image.Exif()
-    if exif:
-        info[0x0112] = 6
-        info.get_ifd(0x8825).update({1: "N", 2: (0.0, 0.0, 0.0), 3: "E", 4: (0.0, 0.0, 0.0)})
-    image.save(data, "JPEG", exif=info)
+    info[0x0112] = 6
+    info.get_ifd(0x8825).update({1: "N", 2: (0.0, 0.0, 0.0), 3: "E", 4: (0.0, 0.0, 0.0)})
+    image.save(data, "JPEG", **({"exif": info} if exif else {}))
     return {"name": name, "mimeType": "image/jpeg", "buffer": data.getvalue()}
 
 
