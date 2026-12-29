@@ -264,7 +264,7 @@ def test_restore_puts_back_original_ids(tmp_path): ...           # 백업의 id 
 | name / model_codes | `삼성 드럼세탁기` / `WW90T3000KW`, `WW90T3100KW` |
 | title | `삼성 세탁기 사용설명서` |
 | source_url / fetched_at | `https://www.samsungsvc.co.kr/download` / `2026-10-28` |
-| diagnostic_refs | `["manual:47", "manual:48"]`(점검문자 표 두 쪽. 목록에 없는 글자나 `0C`로 물어도 이 쪽이 붙게) |
+| diagnostic_refs | `["manual:47", "manual:48"]`(점검문자 표 두 쪽. 목록에 없는 글자나 `0C`로 물어도 이 쪽이 붙게) (바로잡음) 결정 (297)로 비움 |
 | 이어 줄 가이드 | `guide-samsung-drum-4c`, `-5c`, `-lc` 셋만 |
 
 - [ ] **Step 1: 실패하는 테스트 커밋.** 모델 수 5, 문서 수 13(설명서 5 + 가이드 8), `diagnostic_refs`와 `short_name` 없음, 로컬 PDF 검사의 설명서 수 5. 코드 테스트 둘: LG 모델에 `UB 에러가 떠요` · `DC 에러가 떠요`라고 물으면 `other_brand_code`가 각각 `"UB"` · `"DC"`를 내고, 삼성 모델이면 `None`
