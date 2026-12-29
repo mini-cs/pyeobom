@@ -148,3 +148,26 @@ def test_reask_defaults_off_and_env(monkeypatch):  # 되묻기(v4.1): 비면 꺼
     assert read() == read("", "", "", "") == ("", "low", 8.0, 1000)
     assert read("gpt-6-luna") == ("gpt-6-luna", "low", 8.0, 1000)   # 모델만 넣어도 잰 설정으로 켜진다
     assert read("gpt-6-luna", "none", "6", "500") == ("gpt-6-luna", "none", 6.0, 500)
+
+
+def test_photo_defaults_off_and_env(monkeypatch):  # 사진으로 묻기(v4.2): 모델이 비면 꺼짐
+    import pytest
+    names = ("PHOTO_MODEL", "PHOTO_KINDS", "PHOTO_REASONING_EFFORT", "PHOTO_TIMEOUT_S", "PHOTO_MAX_OUTPUT_TOKENS")
+
+    def read(*values):
+        for n, v in zip(names, values):
+            monkeypatch.setenv(n, v)
+        get_settings.cache_clear()
+        try:
+            s = get_settings()
+        finally:
+            get_settings.cache_clear()
+        return s.photo_model, s.photo_kinds, s.photo_reasoning_effort, s.photo_timeout_s, s.photo_max_output_tokens
+
+    for n in names:
+        monkeypatch.delenv(n, raising=False)
+    assert read() == read("", "", "", "", "") == ("", (), "low", 15.0, 1000)
+    assert read("m", " label , display,", "none", "9", "500") == ("m", ("label", "display"), "none", 9.0, 500)
+    with pytest.raises(ValueError) as e:
+        read("m", "label,other")
+    assert "other" not in str(e.value)
