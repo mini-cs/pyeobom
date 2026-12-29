@@ -1,12 +1,13 @@
 """v1.5 화면 상태 전부(계획 3 채택 조건 4)에 axe-core를 돌려 위반·확인 필요 수를 잰다(AI 비용 없음).
 
-`/api/ask`와 `/api/ask/terms`(되묻기 후보)는 언제나 Playwright로 가로채 고정 응답(measure/fixtures/)을 돌려주므로 AI를 부르지 않는다.
+`/api/ask`와 `/api/ask/terms`(되묻기 후보), `/api/ask/photo`(사진 읽기)는 언제나 Playwright로 가로채 고정 응답(measure/fixtures/)을 돌려주므로 AI를 부르지 않는다.
 주소를 주지 않으면 public/을 로컬 정적 서버로 띄우고 `/api/models`도 data/models.json 공개 필드로 가로챈다.
 주소(미리보기)를 주면 `/api/models`는 그 주소의 실제 API를 쓴다(AI·DB 호출 없음).
 사용법: .venv/Scripts/python -m measure.a11y [주소]   (먼저 measure/에서 npm install)
 결과: measure/out/axe-<local|호스트>-<상태>.json(전체), axe-summary-<local|호스트>.json(요약)
 """
 import contextlib
+import io
 import json
 import os
 import sys
@@ -65,6 +66,32 @@ STATES = {
     "chat-reask": ["chat", "ask:not_found", "reask"],
     "chat-reask-picked": ["chat", "ask:not_found", "reask", "reask-pick"],
     "chat-reask-dismissed": ["chat", "ask:not_found", "reask", "reask-no"],
+    # 2026-12-29 사진으로 묻기(v4.2): 라벨 카드와 결과, 표시창 카메라 버튼과 결과
+    "photo-label-card": ["category", "photo-label"],
+    "photo-label-loading": ["category", "photo-label:hold"],
+    "photo-label-matched": ["category", "photo-label:read"],
+    "photo-label-unsupported": ["category", "photo-label:read"],
+    "photo-label-choose": ["category", "photo-label:read"],
+    "photo-label-unreadable": ["category", "photo-label:read"],
+    "photo-label-broken": ["category", "photo-label:broken"],
+    "photo-label-busy": ["category", "photo-label:read"],
+    "photo-display-camera": ["chat", "photo-display"],
+    "photo-display-loading": ["chat", "photo-display:hold"],
+    "photo-display-listed": ["chat", "photo-display:read"],
+    "photo-display-unlisted": ["chat", "photo-display:read"],
+    "photo-display-sentence": ["chat", "photo-display:read"],
+    "photo-display-unreadable": ["chat", "photo-display:read"],
+    "photo-display-edit": ["chat", "photo-display:read", "photo-edit"],
+}
+# 사진 주소의 가짜 답(모델명과 글자는 지어낸 것). 없는 상태는 못 읽음
+PHOTO_REPLIES = {
+    "photo-label-matched": {"status": "matched", "model_id": "washer-lg-fx25", "text": "AB12TEST"},
+    "photo-label-unsupported": {"status": "unsupported", "model_id": None, "text": "RH16TEST"},
+    "photo-label-choose": {"status": "choose", "model_id": None, "text": None},
+    "photo-display-listed": {"status": "listed", "text": "5C"},
+    "photo-display-unlisted": {"status": "unlisted", "text": "XY"},
+    "photo-display-sentence": {"status": "sentence", "text": "가짜 문장을 확인하세요"},
+    "photo-display-edit": {"status": "listed", "text": "5C"},
 }
 REASK_STATES = {"chat-reask-loading", "chat-reask", "chat-reask-picked", "chat-reask-dismissed"}
 LOCAL_ONLY = {"model-dryer", "login-sheet", "login-code", "request-form", "request-done", "drawer-account", "switch-confirm",
@@ -161,6 +188,31 @@ def route_reask(context, state: str, held: list) -> None:
             json={"supabase_url": SUPABASE, "supabase_anon_key": "fake", "reask": True}))
 
 
+def route_photo(context, state: str, held: list) -> None:
+    """사진 읽기도 모든 상태에서 가로챈다. 사진 상태만 켜진 설정을 받는다."""
+    if state in ("photo-label-loading", "photo-display-loading"):
+        context.route("**/api/ask/photo?*", lambda route: held.append(route))
+    elif state == "photo-label-busy":  # 방화벽의 횟수 제한은 JSON이 아니다
+        context.route("**/api/ask/photo?*", lambda route: route.fulfill(status=429, content_type="text/html", body="<html></html>"))
+    else:
+        reply = PHOTO_REPLIES.get(state, {"status": "unreadable", "text": None})
+        context.route("**/api/ask/photo?*", lambda route: route.fulfill(json=reply))
+    if state.startswith("photo-"):
+        context.route("**/api/public-config", lambda route: route.fulfill(
+            json={"supabase_url": SUPABASE, "supabase_anon_key": "fake", "photo": ["label", "display"]}))
+
+
+def _photo() -> dict:
+    """코드로 만든 사진(회색 판에 검은 표시창)."""
+    from PIL import Image, ImageDraw
+    image, data = Image.new("RGB", (1600, 1200), "silver"), io.BytesIO()
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((280, 280, 1320, 920), 60, fill="#14181c")
+    draw.text((800, 600), "5C", fill="#dfe8ff", font_size=420, anchor="mm")
+    image.save(data, "JPEG")
+    return {"name": "photo.jpg", "mimeType": "image/jpeg", "buffer": data.getvalue()}
+
+
 def _settle(page):
     # 글꼴을 받고, 끝나는 움직임(서랍 슬라이드 등)이 끝난 뒤 잰다. 무한 반복(진행 막대)은 기다리지 않는다
     page.evaluate("async () => { await document.fonts.ready; }")
@@ -214,6 +266,16 @@ def _prepare(page, base, steps, replies):
         elif action == "reask-no":
             page.get_by_role("button", name="아니에요").click()
             page.locator(".reask button").first.wait_for(state="detached")
+        elif action in ("photo-label", "photo-display"):
+            page.locator(f"#{action}-open").wait_for()
+            if arg:
+                page.set_input_files(f"#{action}-file", {**_photo(), "buffer": b"broken"} if arg == "broken" else _photo())
+                page.locator(f"#{action}-box " + (".loading" if arg == "hold" else ".photo-actions")).wait_for()
+            if arg == "hold" and action == "photo-display":
+                page.locator("#photo-display-box img").wait_for()
+        elif action == "photo-edit":
+            page.get_by_role("button", name="고치기").click()
+            page.locator("#photo-display-text").wait_for()
         elif action == "nomodel":
             page.get_by_role("button", name="내 모델이 없어요").click()
             page.locator("#login-email").wait_for()
@@ -299,6 +361,7 @@ def run(url: str | None = None) -> dict:
             replies, held = [], []
             context.route("**/api/ask", _ask_handler(replies, held))
             route_reask(context, state, held)
+            route_photo(context, state, held)
             if models is not None:
                 context.route("**/api/models", lambda route: route.fulfill(json=models))
             if "nosave" in steps:

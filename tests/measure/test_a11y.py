@@ -94,7 +94,7 @@ def test_photo_intercepted_in_every_state():  # 사진이 실제 AI로 가지 �
         context, held, route = _Context(), [], _Route()
         route_photo(context, state, held)
         context.routes["**/api/ask/photo?*"](route)
-        assert (held == [route]) == state.endswith("photo-label-loading") or state == "photo-display-loading", state
+        assert bool(held) == (state in ("photo-label-loading", "photo-display-loading")), state
         assert (route.sent is None) == bool(held)
         photo = state.startswith("photo-")
         assert ("**/api/public-config" in context.routes) == photo, state
