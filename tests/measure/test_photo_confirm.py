@@ -107,14 +107,22 @@ def lab(tmp_path, monkeypatch):
         state.replies = {r["no"]: right(r) for r in answers()} if kind == "display" else {
             p["no"]: {"kind": "names", "texts": [p["model"]], "reason": "ok", "ms": 2000, "cost_usd": 0.001} for p in photos}
 
+    def record(kind="display"):
+        """읽은 글의 해시를 리포트에 적고 커밋한다(진짜 순서와 같게)."""
+        with pc.REPORT.open("a", encoding="utf-8") as f:
+            f.write(sha((pc.OUT / f"{kind}.jsonl").read_bytes()) + "\n")
+        git("add", "photo.md")
+        commit()
+
     def read_all(kind="display"):
         pc.main(["read", "--kind", kind, "--estimate-usd", "0.04"])
+        record(kind)
 
     git("init", "-q")
     commit()
     monkeypatch.setattr(pc, "shrink", shrink)
     monkeypatch.setattr(pc.photo_api, "read", read)
-    state.commit, state.prepared, state.read_all = commit, prepared, read_all
+    state.commit, state.prepared, state.read_all, state.record = commit, prepared, read_all, record
     return state
 
 
@@ -283,6 +291,14 @@ def test_ledger_limit_covers_both_kinds(lab):
     assert len(lab.calls) == 34
 
 
+def test_first_priced_photo_over_limit_stops_even_after_an_error(lab):
+    lab.prepared()
+    lab.replies |= {1: PageApiError("terra-low-1024", "HTTP 500"), 2: {"timeout": True}, 3: right(answers()[2]) | {"cost_usd": 0.01}}
+    with pytest.raises(SystemExit, match="0.00214"):
+        lab.read_all()
+    assert len(lab.calls) == 3
+
+
 def test_first_photo_over_limit_stops(lab):
     lab.prepared()
     lab.replies[1] = right(answers()[0]) | {"cost_usd": 0.00215}
@@ -440,6 +456,41 @@ def test_score_stops_before_everything_is_read_or_when_criteria_change(lab):
     pc.CRITERIA.write_text(json.dumps(CRITERIA | {"display_right_min": 1}), encoding="utf-8")
     with pytest.raises(SystemExit, match="photo_criteria.json"):
         pc.main(["score", "--kind", "display"])
+
+
+@pytest.mark.parametrize("command", [["score", "--kind", "display"], ["cases"]])
+def test_counting_needs_the_committed_hash_of_what_was_read(lab, command):
+    """지우고 다시 읽거나 읽은 글을 고치면, 커밋해 둔 해시와 달라 세지 못한다."""
+    lab.prepared()
+    pc.main(["read", "--kind", "display", "--estimate-usd", "0.04"])
+    with pytest.raises(SystemExit, match="photo.md"):  # 아직 적지 않음
+        pc.main(command)
+    lab.record()
+    path = pc.OUT / "display.jsonl"
+    path.write_text(path.read_text(encoding="utf-8").replace("2000", "1000", 1), encoding="utf-8", newline="\n")
+    pc.REPORT.write_text(pc.REPORT.read_text(encoding="utf-8") + sha(path.read_bytes()), encoding="utf-8")  # 적기만 하고 커밋하지 않음
+    with pytest.raises(SystemExit, match="photo.md"):
+        pc.main(command)
+    assert not pc.CASES.exists()
+
+
+@pytest.mark.parametrize("name", ["app/photo/match.py", "data/error_codes.json", "measure/photo_compare.py"])
+def test_uncommitted_rules_stop_reading_and_counting(lab, name):
+    lab.prepared()
+    lab.read_all()
+    path = lab.repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("x", encoding="utf-8")
+    for command in (["read", "--kind", "display", "--estimate-usd", "0.01"], ["score", "--kind", "display"], ["cases"]):
+        with pytest.raises(SystemExit, match=path.name if name.startswith("measure") else name.split("/")[0]):
+            pc.main(command)
+
+
+def test_score_prints_what_it_was_counted_with(lab, capsys):
+    lab.prepared()
+    out = scored(lab, capsys)
+    head = subprocess.run(["git", "-C", str(lab.repo), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    assert head in out and sha((pc.OUT / "display.jsonl").read_bytes()) in out
 
 
 @pytest.mark.parametrize("wrong,line", [(2, "오답 2(2 이하): 넘음"), (3, "오답 3(2 이하): 못 넘음")])

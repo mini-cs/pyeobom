@@ -1767,7 +1767,7 @@ def term_button(page, term_with_ro):
 def test_reask_off_no_terms_request(open_page, reask):
     r = reask()
     page, _ = open_missed(open_page, r)
-    wait_until(page, lambda: r.config_hits == 1)
+    wait_until(page, lambda: r.config_hits == (2 if r.config_status == 503 else 1))   # 받지 못한 것은 기억하지 않아 다시 받는다
     page.wait_for_load_state("networkidle")
     assert r.calls == []
     expect(page.locator(".reask")).to_have_count(0)
@@ -1777,6 +1777,17 @@ def test_reask_off_no_terms_request(open_page, reask):
     wait_turns(page, 2)
     page.wait_for_load_state("networkidle")
     assert r.config_hits == 1 and r.calls == []   # 공개 설정은 한 번 받고 기억한다
+
+
+def test_reask_comes_back_after_config_failed_once(open_page):   # 대화를 열 때 한 번 못 받아도 되묻기가 꺼진 채 남지 않는다
+    r = Reask(on=True, terms=WORDS, config_status=503)
+    page, _ = open_page(ask=pick_reply, with_asks=True, reask=r)
+    open_chat(page, "washer-lg-fx25")
+    wait_until(page, lambda: r.config_hits == 1)
+    r.config_status = 200
+    send(page, "가짜 질문")
+    expect(page.get_by_role("group", name=ASK_LINE)).to_be_visible()
+    assert r.config_hits == 2
 
 
 def test_found_and_other_brand_never_ask_terms(open_page):

@@ -155,6 +155,19 @@ def test_unsupported_name_is_used_once(start):
     expect(page.locator("#request-model")).to_have_value("")
 
 
+def test_unsupported_name_clears_the_brand_typed_before(lab, make_photo):  # 앞서 적은 다른 회사 이름과 섞이지 않는다
+    lab.reply = answer("unsupported", "RH16TEST")
+    page = lab.open()
+    page.evaluate("location.hash = '#request/washer'")
+    page.locator("#request-brand").fill("엘지")
+    page.locator("#request-model").fill("AAA111")
+    page.evaluate("location.hash = '#category'")
+    choose(page, make_photo())
+    box(page, "RH16TEST는 아직 없어요").get_by_role("button", name="세탁기").click()
+    expect(page.locator("#request-model")).to_have_value("RH16TEST")
+    expect(page.locator("#request-brand")).to_have_value("")
+
+
 def test_choose(start):
     page = start(answer("choose"))
     assert_box(page, "모델을 하나로 정하지 못했어요", ["직접 고르기"]).get_by_role("button").click()
