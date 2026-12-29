@@ -171,10 +171,15 @@ def replay(rec: dict, texts: dict[int, Chunk], old) -> dict:
     before, after = [old(o, chunks) for o in outputs], [parse_and_verify(o, chunks) for o in outputs]
     last = before[-1] if before[-1] and before[-1].found else None
     same = (len(outputs) > 1) == (before[0] is None) and (last is not None) == (row["found"] == "True")
-    if not same or (last and last.answer != row["answer"]):
+    if not same or (last and last.answer != row["answer"].replace("\r\n", "\n")):
         return done | {"skip": "저장된 결과와 다름"}
     shown = next((a for a in after if a), None)
     return done | {"chunks": chunks, "before": before, "after": after, "now": last, "new": shown if shown and shown.found else None}
+
+
+def same_answer(a, b) -> bool:
+    """답과 인용이 모두 같은가. 옛 검사와 새 검사의 Answer는 클래스가 달라 값으로 견준다."""
+    return a.answer == b.answer and [vars(c) for c in a.citations] == [vars(c) for c in b.citations]
 
 
 def changed(r: dict) -> bool:
@@ -303,7 +308,7 @@ def main() -> None:
     done = [r for r in results if not r["skip"]]
     pairs = [(b, a) for r in done for b, a in zip(r["before"], r["after"])]
     now_pass = [(b, a) for b, a in pairs if b and b.found]
-    kept = sum(b.answer == a.answer and [vars(c) for c in b.citations] == [vars(c) for c in a.citations] if a else False for b, a in now_pass)
+    kept = sum(bool(a) and same_answer(b, a) for b, a in now_pass)
     print("기준 ②: 지금 통과", len(now_pass), "· 같은 인용으로 통과", kept, "· found false", sum(bool(b) and not b.found for b, _ in pairs))
     for name, group in (("앞 18개", [r for r in done if not r["file"].startswith("photo-ask-")]), ("photo-ask", [r for r in done if r["file"].startswith("photo-ask-")])):
         first = [r for r in group if len(r["raw_outputs"]) > 1]
@@ -321,7 +326,7 @@ def main() -> None:
     new = [r for r in done if changed(r)]
     print("화면의 답이 달라지는 줄", len(new), dict(Counter("두 번째 답" if r["now"] else "못 찾음" for r in new)),
           "· 답은 같고 인용만 달라지는 줄", sum(r["now"] is not None and r["new"] is not None and r["now"].answer == r["new"].answer
-                                       and vars(r["now"]) != vars(r["new"]) for r in done))
+                                       and not same_answer(r["now"], r["new"]) for r in done))
     if not args.sheet:
         return
     if kept != len(now_pass) or any(v["통과"] for v in faked.values()):

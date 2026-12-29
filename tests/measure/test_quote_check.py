@@ -79,6 +79,11 @@ def test_replay_uses_only_answers_whose_chunks_reproduce_the_saved_result():
     assert qc.replay(record([out(EXACT)], "True", "답", ids="7|99"), texts, old)["skip"] == "조각의 글을 찾지 못함"
 
 
+def test_replay_ignores_how_the_csv_ends_its_lines():
+    r = qc.replay(record([out(EXACT, "하나\n둘")], "True", "하나\r\n둘"), {c.id: c for c in CHUNKS}, qc.old_check())
+    assert r["skip"] is None and qc.same_answer(r["now"], r["new"])
+
+
 def test_replay_shows_the_first_output_that_passes():
     texts, old = {c.id: c for c in CHUNKS}, qc.old_check()
     r = qc.replay(record([out(JOINED, "첫 답"), out(EXACT, "둘째 답")], "True", "둘째 답"), texts, old)
