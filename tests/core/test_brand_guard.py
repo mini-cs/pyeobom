@@ -100,6 +100,8 @@ def test_q18_other_brand_code_is_blocked():
     ("에어컨에 CH10이 떴어요", "LG", None),  # q24: 어느 목록에도 없음
     ("CH05가 떠요", "LG", None),  # 같은 브랜드의 다른 제품 코드
     ("4E가 떴어요", "삼성", None),  # 고른 브랜드 목록에 있음
+    ("UB 에러가 떠요", "LG", "UB"), ("DC 에러가 떠요", "LG", "DC"),  # WW90T 설명서의 점검문자(v4.2)
+    ("UB 에러가 떠요", "삼성", None), ("DC 에러가 떠요", "삼성", None),
 ])
 def test_other_brand_code(question, model_brand, expected):
     assert other_brand_code(question, model_brand) == expected

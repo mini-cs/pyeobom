@@ -10,7 +10,7 @@ FIELDS = {"id", "doc_type", "title", "source_url", "scope_note", "model_ids", "f
 
 def test_documents_have_required_fields():
     docs = load_documents()
-    assert len(docs) == 12 and len({d["id"] for d in docs}) == 12   # 설명서 4 + 가이드 8 (결정기록 014, 2차 FX21WNC)
+    assert len(docs) == 13 and len({d["id"] for d in docs}) == 13   # 설명서 5 + 가이드 8 (결정기록 014, 2차 FX21WNC, v4.2 WW90T)
     for d in docs:
         assert FIELDS <= d.keys(), d["id"]
         assert d["doc_type"] in {"manual", "guide"} and d["source_url"].startswith("https://")
@@ -22,6 +22,12 @@ def test_documents_have_required_fields():
 def test_every_model_has_one_manual():
     manuals = [m for d in load_documents() if d["doc_type"] == "manual" for m in d["model_ids"]]
     assert sorted(manuals) == sorted(supported_ids(load_models()))
+
+
+def test_ww90t_is_linked_only_to_guides_that_match_its_manual():
+    # OC는 설명서와 뜻이 달라 섞이면 위험하고, HC·FC는 뜻이 다르거나 같은지 확인하지 못했다(결정기록 014, 2026-12-28)
+    guides = {d["id"] for d in load_documents() if d["doc_type"] == "guide" and "washer-samsung-ww90t" in d["model_ids"]}
+    assert guides == {"guide-samsung-drum-4c", "guide-samsung-drum-5c", "guide-samsung-drum-lc"}
 
 
 def test_flexwash_paragraphs_excluded_only_on_oc_and_lc():

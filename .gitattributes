@@ -58,3 +58,6 @@ docs/superpowers/plans/2026-12-28-photo-stage1-plan.md text eol=lf
 # v4.2 도구를 더 재는 요청문 둘은 SHA-256을 적어 두므로 줄 끝을 LF로
 ingest/prompts/read_page_v2.txt text eol=lf
 measure/prompts/llamaparse_prompt_v2.txt text eol=lf
+# v4.2 새 모델 WW90T: 그림과 질문 세트는 SHA-256을 대조하므로 줄 끝을 LF로(확인 질문은 위 evaluation/phase2/*-confirm.csv 줄)
+public/images/models/washer-samsung-ww90t.svg text eol=lf
+evaluation/photo_trap_v42.csv text eol=lf
