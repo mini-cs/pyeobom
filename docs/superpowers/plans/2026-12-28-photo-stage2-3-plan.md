@@ -90,17 +90,17 @@
 **Interfaces:**
 - Produces: `measure/photo_items.json` = `{"practice": [...], "confirm": [...]}`(문장의 `answers`는 `null`). 항목마다 `id` · `set`(`display`|`label`) · `brand` · `kind` · `answers` · `how` · `sha256`. 라벨은 `model_id`(없으면 null) · `serial`도 있다
 
-- [ ] **Step 1:** 받은 파일의 SHA-256을 지시 블록의 값과 견준다. 다르면 멈춘다. `practice.zip`은 `measure/out/photo_read/practice/`에 풀고, 푼 그림 50장의 SHA-256이 `practice.json`과 같은지도 본다
-- [ ] **Step 2:** `practice.json`과 `confirm.json`을 `measure/photo_items.json` 하나로 합친다. `confirm.json`의 `sha256`은 화면에 띄운 그림의 값이라 `source_sha256`으로 이름을 바꿔 두고, 찍은 사진의 `sha256`은 Task 7에서 채우므로 `null`로 둔다. 종류가 문장인 것의 정답 글은 저장소에 넣지 않으려고 `null`로 둔다. 세는 코드는 git 밖의 `practice.json` · `confirm.json`을 읽고, 두 파일의 SHA-256을 리포트에 적은 값과 견준다
-- [ ] **Step 3:** 리포트에 사용자 결정 (292) ~ (296), 후보, 세는 법(아래), 고르는 순서, 한계를 적는다. 설계 문서의 바뀐 곳(5-3의 질문 문장, 13절 1)에 "(바로잡음, 날짜)"로 이어 적는다. AI 실수 기록의 "확인용을 다시 나누기로 함"은 이미 바로잡았으니 고치지 않는다. AI 실수(채팅 Claude) 한 줄을 더한다: 찍기 쪽의 16 · 22번 그림이 흰색이 비치는 PNG인 것을 살피지 않아 두 장을 다시 찍게 함
+- [x] **Step 1:** 받은 파일의 SHA-256을 지시 블록의 값과 견준다. 다르면 멈춘다. `practice.zip`은 `measure/out/photo_read/practice/`에 풀고, 푼 그림 50장의 SHA-256이 `practice.json`과 같은지도 본다
+- [x] **Step 2:** `practice.json`과 `confirm.json`을 `measure/photo_items.json` 하나로 합친다. `confirm.json`의 `sha256`은 화면에 띄운 그림의 값이라 `source_sha256`으로 이름을 바꿔 두고, 찍은 사진의 `sha256`은 Task 7에서 채우므로 `null`로 둔다. 종류가 문장인 것의 정답 글은 저장소에 넣지 않으려고 `null`로 둔다. 세는 코드는 git 밖의 `practice.json` · `confirm.json`을 읽고, 두 파일의 SHA-256을 리포트에 적은 값과 견준다
+- [x] **Step 3:** 리포트에 사용자 결정 (292) ~ (296), 후보, 세는 법(아래), 고르는 순서, 한계를 적는다. 설계 문서의 바뀐 곳(5-3의 질문 문장, 13절 1)에 "(바로잡음, 날짜)"로 이어 적는다. AI 실수 기록의 "확인용을 다시 나누기로 함"은 이미 바로잡았으니 고치지 않는다. AI 실수(채팅 Claude) 한 줄을 더한다: 찍기 쪽의 16 · 22번 그림이 흰색이 비치는 PNG인 것을 살피지 않아 두 장을 다시 찍게 함
   - **맞음:** 코드는 브랜드 목록과 맞춘 뒤의 글자가 `answers`에 있음. 문장은 빈칸과 문장 부호를 뺀 글이 `answers`의 글로 시작함. 라벨은 읽은 모델명 가운데 하나의 첫 점 · 빗금 앞부분이 정답과 같음
   - **틀림:** 글자를 냈는데 맞음이 아님. **못 읽음:** 읽지 못했다고 답했거나 낼 글자가 없음
   - **잘못 이어짐:** 라벨에서 정답이 아닌 모델로 이어짐. **제조번호:** 돌려준 값에 `serial`이 들어 있음
   - **오류:** 시간 초과(15초)는 못 읽음으로 세고 다시 부르지 않는다. 연결 오류 · 429 · 5xx는 `measure/page_api.py`의 방식으로 다시 부르고, 그래도 안 되면 비워 두었다가 끝난 뒤 한 번만 이어 읽는다. 또 안 되면 못 읽음으로 세고 오류 수를 따로 적는다. 오류가 5장을 넘는 도구는 표에 넣지 않고 까닭만 적는다
   - **표를 늘어놓는 순서 ★:** 표시창과 라벨을 더한 수로 틀림이 적게 → 맞음이 많게 → 시간이 짧게 → 비용이 적게. 잘못 이어짐이나 제조번호가 1 이상인 도구는 고를 수 없다고 적는다. 고르는 것은 사용자다
   - **글자 읽기 전용 도구의 규칙 ★:** 읽은 낱말 가운데 브랜드 목록과 맞는 코드가 딱 하나면 그것, 없으면 글자 키가 가장 큰 한글 줄을 문장으로, 둘 다 아니거나 맞는 코드가 둘 이상이면 못 읽음. 낱말은 도구가 준 글을 빈칸에서 나눈 것이다. 라벨은 "모델"이 든 칸과 같은 줄의 오른쪽 글
-- [ ] **Step 4:** `ingest/page_reader.py`의 `CAP_USD`를 0.70으로 바꾸고 주석을 (296)으로 고친다. 사진 비교와 확인용 도구도 이 값을 가져다 쓴다(상한을 두 곳에 적지 않는다)
-- [ ] **Step 5:** 커밋 `docs(evaluation): 사진 비교 자료와 세는 법을 측정 전에 고정`
+- [x] **Step 4:** `ingest/page_reader.py`의 `CAP_USD`를 0.70으로 바꾸고 주석을 (296)으로 고친다. 사진 비교와 확인용 도구도 이 값을 가져다 쓴다(상한을 두 곳에 적지 않는다)
+- [x] **Step 5:** 커밋 `docs(evaluation): 사진 비교 자료와 세는 법을 측정 전에 고정`
 
 ### Task 1: 읽기와 맞추기
 
@@ -118,7 +118,7 @@
   - `read_photo(what: str, jpeg: bytes, settings: Settings, client=None) -> PhotoRead` — what은 `display`|`label`
   - Settings: `photo_model=""`, `photo_kinds=()`, `photo_reasoning_effort="low"`, `photo_timeout_s=15.0`, `photo_max_output_tokens=1000`(env는 대문자 이름, `PHOTO_KINDS`는 쉼표로 나눔. `label` · `display` 밖의 값이면 `ValueError`)
 
-- [ ] **Step 1: 실패하는 테스트를 쓴다**
+- [x] **Step 1: 실패하는 테스트를 쓴다**
 
 ```python
 @pytest.mark.parametrize("text,brand,want", [
@@ -146,13 +146,13 @@ def test_suffix_is_not_matched():   # 뒷글자 ABNKR의 N이 별표에 걸리�
 
 `test_read.py`는 되묻기의 가짜 client 방식을 따른다: 요청에 `store is False`와 요청문 파일 글이 들어감, `image_url`이 `data:image/jpeg;base64,`로 시작함, 요청문 SHA-256이 코드의 값과 같음, 40자 넘는 문장은 `unreadable`, 네 글자 넘는 code는 `unreadable`, JSON이 아니면 `not_json`, 시간 초과는 `timeout`, `caplog`에 읽은 글이 없음.
 
-- [ ] **Step 2:** `pytest tests/photo -v` → 모듈이 없어 실패
-- [ ] **Step 3: 구현한다**
+- [x] **Step 2:** `pytest tests/photo -v` → 모듈이 없어 실패
+- [x] **Step 3: 구현한다**
   - 비슷한 글자 쌍은 `5S 0O 1I 6B 8B 2Z`(설계 5-3). 목록에 그대로 있으면 바꿔 보지 않는다
   - 모델명 정리는 `public/js/request.js`의 `normalizeModelKey` · `codeMatches`와 같은 규칙이다. 견주기 전에 첫 `.` `/` `(` 앞부분만 남긴다. 영문과 숫자가 함께 들고 5 ~ 20자인 것만 모델명으로 본다
   - JSON 모양: 표시창 `{"kind": "code"|"sentence"|"unreadable", "text": str}`, 라벨 `{"model_names": [str]}`. 그림은 `detail: "high"`
-- [ ] **Step 4:** `pytest tests/photo tests/core -v` → 통과
-- [ ] **Step 5:** 커밋(실패 테스트 → 구현)
+- [x] **Step 4:** `pytest tests/photo tests/core -v` → 통과
+- [x] **Step 5:** 커밋(실패 테스트 → 구현)
 
 ### Task 2: 도구 비교 (연습용 50장)
 
@@ -176,12 +176,12 @@ def test_suffix_is_not_matched():   # 뒷글자 ABNKR의 N이 별표에 걸리�
 | `rapidocr` | rapidocr 3.10.1과 onnxruntime(CPU), 글자 모델 `Rec.lang_type` KOREAN · `Rec.ocr_version` PPOCRV5 · `Rec.model_type` MOBILE. 줄마다 글과 자리가 온다 |
 | `tesseract` | tesseract.js 7.0.0, 지금 쓰는 kor + eng 자료, `recognize(그림, {}, {text: true, blocks: true})`의 줄과 낱말 |
 
-- [ ] **Step 1: 실패하는 테스트:** 세는 법(맞음 · 틀림 · 못 읽음 · 잘못 이어짐 · 제조번호), 글자 읽기 전용 도구의 규칙, 이미 읽은 사진은 다시 부르지 않음, 아직 읽지 않은 사진이 남은 도구는 `score`가 표에 넣지 않고 이름만 적음, 오류를 세는 법(Task 0 Step 3), 장부에 줄이 없으면 부르지 않음
-- [ ] **Step 2:** 구현하고 `pytest tests/measure -v` 통과. 커밋
-- [ ] **Step 3: 키와 도구가 되는지 본다.** 키는 이름이 있는지만 본다(`GEMINI_API_KEY` · `CLOVA_OCR_URL` · `CLOVA_OCR_SECRET` · `UPSTAGE_API_KEY`). 도구마다 `smoke`로 `p01-front` 한 장만 읽는다. 글이 온 `smoke`는 그 사진의 본 읽기로 치고 다시 부르지 않는다. 코드 잘못으로 응답을 풀지 못한 것은 고친 뒤 다시 부르고 그 수를 적는다. 없는 키나 안 되는 도구는 빼고 까닭을 적는다. **Gemini는 이 지시에서 부르지 않는다**(코드와 테스트만 만든다)
-- [ ] **Step 4: 장부에 적고 돌린다.** 도구마다 한 번. 예상은 luna 둘 0.0330달러(50장 × 2 × 0.00033), terra 0.165달러(50장 × 0.0033), Upstage 0.0825달러까지(50장 × 0.0015에 부가세 10%, 사용자 크레딧에서), CLOVA는 월 100건 무료 안(50건), 나머지는 0. 장부의 8번 · 9번 줄(luna 둘)을 그대로 쓰고 terra 비교와 terra 확인용 예비 두 줄을 더한다. 부르기 전 셈은 0.3067965 + 8 ~ 11번 0.0658 + 0.1650 + 0.1122 = 0.6497965달러다
-- [ ] **Step 5:** `score` → 리포트 표(도구 / 표시창 맞음 · 틀림 · 못 읽음 / 라벨 맞음 · 틀림 · 못 읽음 / 장당 시간 중앙값 / 장당 비용)와 찍은 방법별 표. 커밋
-- [ ] **Step 6: 멈추고 보고한다.** 채팅 Claude가 파일로 확인하고, 사용자가 도구와 기준 숫자를 정한다
+- [x] **Step 1: 실패하는 테스트:** 세는 법(맞음 · 틀림 · 못 읽음 · 잘못 이어짐 · 제조번호), 글자 읽기 전용 도구의 규칙, 이미 읽은 사진은 다시 부르지 않음, 아직 읽지 않은 사진이 남은 도구는 `score`가 표에 넣지 않고 이름만 적음, 오류를 세는 법(Task 0 Step 3), 장부에 줄이 없으면 부르지 않음
+- [x] **Step 2:** 구현하고 `pytest tests/measure -v` 통과. 커밋
+- [x] **Step 3: 키와 도구가 되는지 본다.** 키는 이름이 있는지만 본다(`GEMINI_API_KEY` · `CLOVA_OCR_URL` · `CLOVA_OCR_SECRET` · `UPSTAGE_API_KEY`). 도구마다 `smoke`로 `p01-front` 한 장만 읽는다. 글이 온 `smoke`는 그 사진의 본 읽기로 치고 다시 부르지 않는다. 코드 잘못으로 응답을 풀지 못한 것은 고친 뒤 다시 부르고 그 수를 적는다. 없는 키나 안 되는 도구는 빼고 까닭을 적는다. **Gemini는 이 지시에서 부르지 않는다**(코드와 테스트만 만든다)
+- [x] **Step 4: 장부에 적고 돌린다.** 도구마다 한 번. 예상은 luna 둘 0.0330달러(50장 × 2 × 0.00033), terra 0.165달러(50장 × 0.0033), Upstage 0.0825달러까지(50장 × 0.0015에 부가세 10%, 사용자 크레딧에서), CLOVA는 월 100건 무료 안(50건), 나머지는 0. 장부의 8번 · 9번 줄(luna 둘)을 그대로 쓰고 terra 비교와 terra 확인용 예비 두 줄을 더한다. 부르기 전 셈은 0.3067965 + 8 ~ 11번 0.0658 + 0.1650 + 0.1122 = 0.6497965달러다
+- [x] **Step 5:** `score` → 리포트 표(도구 / 표시창 맞음 · 틀림 · 못 읽음 / 라벨 맞음 · 틀림 · 못 읽음 / 장당 시간 중앙값 / 장당 비용)와 찍은 방법별 표. 커밋
+- [x] **Step 6: 멈추고 보고한다.** 채팅 Claude가 파일로 확인하고, 사용자가 도구와 기준 숫자를 정한다
 - [ ] **Step 7: Gemini(따로 받는 지시).** 설명서 12쪽((291))을 다 읽은 뒤에 사진 50장을 한 번씩 읽는다. 첫 장을 부른 날부터 두 번의 하루치(한국 시각 17:00에 새로 시작) 안에 다 읽지 못하면 채점하지 않고 그 사실만 적는다((295)). 무료 등급이라 운영에 쓸 수 없으므로((257)), 도구를 정하는 일은 이것을 기다리지 않는다
 
 **사용자가 정할 것(확인용을 돌리기 전):** 도구 / 라벨 10장 중 맞음 / 표시창 24장 중 맞음 · 틀림 / 끝까지 20장 중 오답 / 사진 읽기 평균 시간. 이미 정해진 것은 잘못 이어짐 0 · 제조번호 0 · 환각 0이다. 정한 값은 결정기록 052와 리포트에 커밋한다.
@@ -204,7 +204,7 @@ def test_suffix_is_not_matched():   # 뒷글자 ABNKR의 N이 별표에 걸리�
   - `/api/public-config`에 `"photo": ["label", "display"]`(켜진 것만. 하나도 없으면 칸이 없음)
   - 오류: `PHOTO_OFF`(404, "사진으로 찾기는 지금 쓸 수 없어요"), `PHOTO_INVALID`(400, "이 사진은 열 수 없어요. 다른 사진을 골라 주세요"), `PHOTO_TOO_LARGE`(413, "사진이 너무 커요. 다시 찍어 주세요"), 시간 초과는 지금의 `AI_TIMEOUT`
 
-- [ ] **Step 1: 실패하는 테스트**
+- [x] **Step 1: 실패하는 테스트**
 
 ```python
 def test_off_by_default(client): assert post(client, "label").status_code == 404
@@ -219,10 +219,10 @@ def test_nothing_is_logged(client_on, caplog, spans): ...       # 기록과 추�
 def test_photo_error_returns_json(client_on): ...               # 읽기가 예외를 내면 500 JSON, 메시지에 예외 글이 없음
 ```
 
-- [ ] **Step 2:** 실패 확인 → 구현 → `pytest tests/photo tests/web -v` 통과
+- [x] **Step 2:** 실패 확인 → 구현 → `pytest tests/photo tests/web -v` 통과
   - 본문은 `request.stream()`으로 받으며 상한을 넘는 순간 멈춘다. AI 호출은 `run_in_threadpool`로 옮긴다
   - 추적 span 이름은 `photo`(generation), `ALLOWED_ATTRS`에 `photo_kind` · `photo_status` · `photo_reason`을 더한다
-- [ ] **Step 3:** 커밋(실패 테스트 → 구현)
+- [x] **Step 3:** 커밋(실패 테스트 → 구현)
 
 ### Task 4: 라벨 화면
 
@@ -239,15 +239,15 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
   - `sendPhoto(blob, {kind, modelId, signal}) -> Promise<object>`(JSON이 아닌 429도 `PhotoError("busy")`로)
   - `displayQuestion(text, kind) -> string` — 코드 `표시창에 5C 표시가 떠요`, 문장 `표시창에 "필터를 확인하세요" 표시가 떠요`(문장은 지어낸 보기)
 
-- [ ] **Step 1: 실패하는 테스트.** chromium과 webkit 둘 다로 돌린다. 라벨 상태마다 하나씩:
+- [x] **Step 1: 실패하는 테스트.** chromium과 webkit 둘 다로 돌린다. 라벨 상태마다 하나씩:
   - `photo`에 `label`이 없으면 카드가 없음
   - matched: "WW90T3000KW 맞나요?"와 [네, 이 모델로 시작] [다시 찍기] [직접 고르기]. 첫 버튼은 그 모델의 채팅으로 감
   - unsupported: "RH16TEST는 아직 없어요"와 [세탁기] [건조기] [에어컨]. 누르면 `#request/<종류>`가 열리고 모델명 칸이 채워지며, 보내지는 않음. 주소에 모델명이 없음
   - choose: "모델을 하나로 정하지 못했어요"와 [직접 고르기]
   - unreadable: "모델명을 읽지 못했어요"와 [다시 찍기] [직접 고르기]
   - `test_undecodable_file_shows_message`(서버로 가는 요청 0), `test_429_html_body_shows_retry`, 읽는 동안 "글자를 읽고 있어요"가 `aria-live`로 읽힘, 보낸 본문이 JPEG이고 긴 변 1600(바로잡음, 2026-12-29) 결정 (306)으로 1024 이하이며 EXIF가 없음(위치가 든 시험 사진으로)
-- [ ] **Step 2:** 구현한다. 카드 글은 시안 그대로: 구분 줄 "모델명을 모른다면", 제목 "라벨 사진으로 바로 찾기", 설명 "가전 종류를 고르지 않아도 돼요". 카드 아래 한 줄 "제조번호는 가리고 찍어도 돼요". `<input type="file" accept="image/*">`에 `capture`는 넣지 않는다(사진첩에서도 고르게)
-- [ ] **Step 3:** 테스트 통과 → 커밋
+- [x] **Step 2:** 구현한다. 카드 글은 시안 그대로: 구분 줄 "모델명을 모른다면", 제목 "라벨 사진으로 바로 찾기", 설명 "가전 종류를 고르지 않아도 돼요". 카드 아래 한 줄 "제조번호는 가리고 찍어도 돼요". `<input type="file" accept="image/*">`에 `capture`는 넣지 않는다(사진첩에서도 고르게)
+- [x] **Step 3:** 테스트 통과 → 커밋
 
 ### Task 5: 표시창 화면
 
@@ -258,7 +258,7 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
 **Interfaces:**
 - Consumes: Task 4의 `photo.js`, 지금의 `ask()` · `isLatest` · 되묻기 상자 모양
 
-- [ ] **Step 1: 실패하는 테스트**(chromium · webkit)
+- [x] **Step 1: 실패하는 테스트**(chromium · webkit)
   - 카메라 버튼은 `photo`에 `display`가 있고 모델의 가전이 세탁기일 때만 보임. 이름은 "표시창 사진으로 묻기"
   - 상자: 왼쪽 사진, 오른쪽 "이렇게 읽었어요"와 크게 적은 `5C`, 아래 [고치기] [5C로 찾기]
   - unlisted면 "설명서 목록에 없는 글자예요"가 함께 나옴. 문장도 같은 상자에 그대로 나옴
@@ -267,8 +267,8 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
   - unreadable: "글자를 읽지 못했어요"와 [다시 찍기] [직접 적기]
   - `localStorage`에 사진이나 `blob:`이 없음. 다시 연 대화에는 질문 글만 있음
   - `test_late_result_is_dropped_after_model_change`, `test_429_html_body_shows_retry`(질문과 되묻기 요청도 함께)
-- [ ] **Step 2:** 구현 → 통과 → 화면 테스트 전체와 node 테스트 한 번 → 커밋
-- [ ] **Step 3:** 390px에서 새 상태마다 axe 문제 0과 캡처. `mobile-native`로 새 화면만 보고 고칠 것을 **보고만** 한다
+- [x] **Step 2:** 구현 → 통과 → 화면 테스트 전체와 node 테스트 한 번 → 커밋
+- [x] **Step 3:** 390px에서 새 상태마다 axe 문제 0과 캡처. `mobile-native`로 새 화면만 보고 고칠 것을 **보고만** 한다
 
 ### Task 6: 확인용 도구와 PR
 
@@ -279,7 +279,7 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
 **Interfaces:**
 - Produces: `python -m measure.photo_confirm prepare`(사진 확인과 대조 쪽), `read`(한 번만), `ask`(20번), `sheet`(판정지), `score`
 
-- [ ] **Step 1: 실패하는 테스트와 구현**
+- [x] **Step 1: 실패하는 테스트와 구현**
   - `prepare`: 표시창 24장을 파일 이름의 번호로 `confirm.json`의 순서와 짝짓고(대화로 받은 사진에는 찍은 시각이 없다), `표시창사진-목록.json`의 SHA-256과 같은지 보고, 라벨 10장은 파일 이름에서 정답을 얻는다. 수가 다르거나 JPEG가 아니면 멈춘다. 화면과 같은 규칙(긴 변 1600(바로잡음, 2026-12-29) 결정 (306)으로 1024, 품질 85)으로 줄이고 SHA-256을 적는다. 원본 그림과 찍은 사진을 나란히 둔 쪽을 git 밖에 만든다. **글자를 읽는 도구는 부르지 않는다**
   - `read`: 기준 숫자와 `prepare`의 해시가 커밋돼 있지 않으면 멈춘다. 두 번째 실행은 거절한다. 시간은 `read_photo` 호출만 잰다
   - `ask`: 확인용의 코드 20장 모두(WW90T 8장은 WW90T, LG 9장은 FX25와 FX21을 번갈아, 삼성 가이드 3장은 WD90H25). 질문 문장이 `photo.js`의 `displayQuestion`과 같은지 보는 테스트를 둔다
@@ -288,16 +288,20 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
     2. 원본과 찍은 사진을 나란히 보는 대조 쪽은 채팅 Claude가 만들어 사용자에게 보였으므로 만들지 않는다
     3. `ask`와 `sheet`는 만들지 않는다. 답하기와 판정지는 `measure/stage2.py`를 그대로 쓰고, 이 도구는 그 질문 파일을 만드는 `cases`만 둔다
   - (이어 적음, 2026-12-29, 새 눈 검토 뒤) `read`가 끝나며 낸 읽은 글의 SHA-256을 `docs/평가/photo.md`에 적고 커밋해야 `cases`와 `score`가 돈다. `app` · `data` · `ingest` · `measure`에 커밋하지 않은 것이 있으면 `read` · `cases` · `score`가 모두 멈춘다
-- [ ] **Step 2:** 전체 테스트 한 번 → 새 눈 검토(보안: 본문 상한, 읽은 글이 새는 곳, 사진 속 명령) → push 전 점검 → PR. 꺼진 채로 병합한다
+- [x] **Step 2:** 전체 테스트 한 번 → 새 눈 검토(보안: 본문 상한, 읽은 글이 새는 곳, 사진 속 명령) → push 전 점검 → PR. 꺼진 채로 병합한다
 
 ### Task 7: 확인용 측정
 
 - [ ] **Step 1:** 사용자가 사진 34장을 넣은 뒤 `prepare` → 사용자가 대조 쪽에서 짝 24개가 맞는지만 본다 → 해시 커밋
-- [ ] **Step 2:** 장부에 적는다. luna를 고르면 읽기 34장 0.0112달러, terra면 0.1122달러, 답 20번 0.0186달러
+  - (이어 적음, 2026-12-29) 표시창은 준비까지 끝남. 라벨은 사진이 없어 남음
+- [x] **Step 2:** 장부에 적는다. luna를 고르면 읽기 34장 0.0112달러, terra면 0.1122달러, 답 20번 0.0186달러
 - [ ] **Step 3:** `read` → `ask` → `sheet`. 읽은 결과는 커밋하고, 답은 사용자가 판정하기 전에 자동 채점 결과를 보이지 않는다
+  - (이어 적음, 2026-12-29) 표시창은 읽기와 묻기까지 끝남. 라벨은 사진이 없어 남음
   - (이어 적음, 2026-12-29, 읽기 전) 표시창의 읽기 기준 셋(맞음 20 이상, 틀림 2 이하, 평균 3초 이하) 가운데 하나라도 못 넘으면 20번을 묻지 않고 멈춘다. 오류로 끝내 답을 못 받은 사진과 질문은 세기 전에 한 번만 더 한다((310), 리포트 "읽기 전에 이어 적은 것")
 - [ ] **Step 4:** 채팅 Claude가 원문과 대조한 판정 화면을 만들고 사용자가 판정한다(질문마다 버튼, 추천 표시 없이)
+  - (이어 적음, 2026-12-29) 표시창은 판정까지 끝남. 라벨은 사진이 없어 남음
 - [ ] **Step 5:** `score` → 라벨과 표시창을 따로 판단한다. 넘은 것만 켠다. 못 넘은 것은 자료나 기준을 고치지 않고 사이트 출시 예정 쪽에 그대로 적는다. 결정기록 053
+  - (이어 적음, 2026-12-29) 표시창은 세기와 결정기록 053까지 끝남. 라벨은 사진이 없어 남음
 
 ### Task 8: 켜기
 

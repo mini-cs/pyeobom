@@ -304,6 +304,7 @@ done
 | 050 | 설명서 읽기 도구와 1단계 기준(v4.2) |
 | 051 | 설명서 읽는 도구 고르기(v4.2) |
 | 052 | 사진 읽는 도구와 2 · 3단계 기준(v4.2) |
+| 053 | 표시창 사진으로 묻기 결론(v4.2): 켤 수 있음. 아직 꺼져 있고 라벨은 재지 않음 |
 
 - 최종 설정을 한곳에서 보려면 015를 보면 됩니다. 임베딩은 그 뒤 047에서 `text-embedding-3-large`(1536차원)로 바뀌었습니다.
 - 2차 문서: `PRD.md`, `db.md`, 설계 `docs/superpowers/specs/2026-11-17-phase2-model-request-design.md`, 계획 `docs/superpowers/plans/2026-11-21-phase2-model-request-plan.md`
