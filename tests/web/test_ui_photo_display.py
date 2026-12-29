@@ -13,6 +13,7 @@ UNLISTED = "설명서 목록에 없는 글자예요"
 OPEN_ERROR = "이 사진은 열 수 없어요. 다른 사진을 골라 주세요"
 BUSY = "잠깐 뒤에 다시 시도해 주세요"
 SENTENCE = "가짜 문장을 확인하세요"
+WHITE, BLACK = "rgb(255, 255, 255)", "rgb(17, 17, 17)"
 LIMIT_RULE = "사진은 10분에 5번까지 읽을 수 있어요"
 CAN_READ = "이제 사진을 읽을 수 있어요"
 HTML_429 = (429, "<html><body>Too Many Requests</body></html>")
@@ -111,6 +112,7 @@ def test_listed_code_beside_photo_then_asks_once(start, lab):
 
 def test_unlisted_says_so(start, lab):
     page = start(answer("unlisted", "XY"))
+    expect(box(page).locator(".photo-text")).to_have_css("row-gap", "4px")  # 제목이 있는 상자의 넓은 간격은 읽은 글에 걸리지 않는다
     expect(box(page).locator("p")).to_have_text([READ, "XY", UNLISTED])
     expect(button(page, "XY로 찾기")).to_be_visible()
     assert lab.asks == []
@@ -394,6 +396,8 @@ def test_limit_box_then_same_photo_again(limited, lab):
     page.clock.fast_forward(6 * 60_000)
     expect(box(page).locator("p:visible")).to_have_text([CAN_READ])
     expect(box(page).get_by_role("button")).to_have_text(["직접 적기", "다시 시도"])
+    expect(button(page, "직접 적기")).to_have_css("background-color", WHITE)
+    expect(button(page, "다시 시도")).to_have_css("background-color", BLACK)
     expect(box(page)).to_have_accessible_name(CAN_READ)
     expect(box(page)).to_have_accessible_description("")
     expect(button(page, "직접 적기")).to_be_focused()  # 풀려도 포커스를 뺏지 않는다
@@ -488,3 +492,12 @@ def test_limit_fits_narrow_screen(limited):
     assert wait["height"] >= 44
     # 숫자만큼 좁아진 칸에서도 안내 글이 한 줄이다
     assert page.locator("#question").evaluate("(t) => t.scrollHeight <= t.clientHeight")
+
+
+def test_late_timer_does_not_keep_the_lock(limited):  # 화면이 꺼져 타이머가 늦어도 시각이 지났으면 누르는 순간 풀린다
+    page = limited()
+    page.evaluate("() => { const now = Date.now; Date.now = () => now() + 7 * 60_000; }")
+    expect_locked(page, 7)
+    with page.expect_file_chooser():
+        camera(page).click(force=True)
+    expect_unlocked(page)

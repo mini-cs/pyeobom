@@ -194,6 +194,8 @@ def test_unreadable_then_retake(start, lab, make_photo):
     image = b.locator("img")
     expect(image).to_have_attribute("alt", "고른 사진")
     page.wait_for_function("document.querySelector('#photo-label-box img').naturalWidth === 1024")  # 줄여서 보낸 그 사진
+    expect(b.get_by_role("button", name="직접 고르기")).to_have_css("background-color", "rgb(255, 255, 255)")
+    expect(b.get_by_role("button", name="다시 찍기")).to_have_css("background-color", "rgb(17, 17, 17)")
     photo, title = image.bounding_box(), b.get_by_text(UNREADABLE).bounding_box()
     assert photo["width"] == 128 and photo["x"] + photo["width"] <= title["x"]  # 왼쪽 사진, 오른쪽 글
     lab.reply = answer("matched", "WW90T3000KW", SAMSUNG)
