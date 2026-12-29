@@ -207,7 +207,7 @@ def card_says(minutes):
 def no_picker(page, press):
     """누르는 동안 사진 고르기가 열리지 않는다."""
     opened = []
-    page.on("filechooser", opened.append)
+    page.on("filechooser", lambda chooser: opened.append(chooser))
     press()
     page.wait_for_timeout(200)
     assert opened == []

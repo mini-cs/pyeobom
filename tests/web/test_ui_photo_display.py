@@ -357,7 +357,7 @@ def expect_unlocked(page):
 def press_locked_camera(page):
     """잠긴 카메라를 눌러도 사진 고르기가 열리지 않는다."""
     opened = []
-    page.on("filechooser", opened.append)
+    page.on("filechooser", lambda chooser: opened.append(chooser))
     camera(page).click(force=True)
     page.wait_for_timeout(200)
     assert opened == []
