@@ -509,7 +509,7 @@ def test_second_pages_and_tools_are_fixed():
     assert [p for _, p in pc.SECOND_PAGES] == [4, 6, 8, 18, 20, 22, 30, 31, 34, 36, 44, 48]
     assert {d for d, _ in pc.SECOND_PAGES} == {"manual-samsung-ww90t"} and not set(pc.SECOND_PAGES) & set(pc.PAGES)
     assert pc.SECOND_TOOLS == ("luna-low-v1", "luna-low-v2", "llamaparse-default", "llamaparse-v2")
-    for tool in ("terra-low", "gemini-hydrogen", "claude-opus", "upstage-parse", "luna-low",
+    for tool in ("terra-low", "gemini-hydrogen", "gemini-hydrogen-strict", "claude-opus", "upstage-parse", "luna-low",
                  "terra-low-strict", "luna-low-strict", "llamaparse-strict", "claude-opus-strict"):
         assert pc.pages_of(tool) == pc.PAGES
     assert all(pc.pages_of(tool) == pc.SECOND_PAGES for tool in pc.SECOND_TOOLS)
@@ -576,10 +576,11 @@ def test_second_tools_are_scored_with_corrected_texts(places, monkeypatch):
         pc.main(["score", "--tools", "luna-low-v1", "--heading", "## 다시"])
 
 
-def test_gemini_text_is_kept_as_it_is(api):
+@pytest.mark.parametrize("tool", ["gemini-hydrogen", "gemini-hydrogen-strict"])
+def test_gemini_text_is_kept_as_it_is(api, tool):
     api.text = "제목 | 5분\n- 4C\n"
-    pc.main(["run", "gemini-hydrogen"])
-    assert pc.output_path("gemini-hydrogen", "manual-y", 79).read_text(encoding="utf-8") == api.text  # luna와 같은 요청문이라 바꾸지 않는다
+    pc.main(["run", tool])
+    assert pc.output_path(tool, "manual-y", 79).read_text(encoding="utf-8") == api.text  # luna와 같은 요청문이라 바꾸지 않는다
 
 
 def test_day_limit_stops_and_names_pages_left(api):

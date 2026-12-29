@@ -8,6 +8,7 @@ import httpx
 import openai
 import pytest
 
+from app.photo.read import PROMPTS
 from measure import photo_api, photo_compare
 from measure.page_api import DAY_LIMIT, PageApiError
 from measure.photo_compare import group_lines, judge, pick_display, pick_label
@@ -150,6 +151,18 @@ def test_gemini_request_uses_same_prompt_and_shape(web):
     assert config["thinkingConfig"] == {"thinkingLevel": "low"} and config["mediaResolution"] == "MEDIA_RESOLUTION_HIGH"
     assert config["responseSchema"]["required"] == ["kind", "text"] and "additionalProperties" not in config["responseSchema"]
     assert (row["kind"], row["texts"], row["reason"]) == ("code", ["5C"], "ok")
+
+
+def test_gemini_label_prompt_stays_v1(web, monkeypatch):  # 운영의 라벨 요청문이 바뀌어도 앞의 도구들과 같은 글로 읽는다
+    monkeypatch.setitem(PROMPTS, "label", ("photo_label_v2.txt", "0" * 64))
+    web.replies = [httpx.Response(200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": '{"model_names": ["AB12TEST"]}'}]}}]})]
+    assert web.read("gemini-hydrogen", "label")["texts"] == ["AB12TEST"]
+    sent = json.loads(web.requests[0].content)["systemInstruction"]["parts"][0]["text"]
+    assert hashlib.sha256(sent.encode()).hexdigest() == "8177816297a37a7e4361cdb549458e3a5e457871efc9a75b396116d15f1f49fb"
+    monkeypatch.setattr(photo_api, "GEMINI_LABEL_SHA256", "0" * 64)
+    with pytest.raises(SystemExit, match="해시"):
+        web.read("gemini-hydrogen", "label")
+    assert len(web.requests) == 1
 
 
 def test_retries_then_gives_up(web):
