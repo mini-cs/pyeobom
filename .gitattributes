@@ -65,3 +65,5 @@ evaluation/photo_trap_v42.csv text eol=lf
 docs/superpowers/plans/2026-12-28-photo-stage2-3-plan.md text eol=lf
 app/photo/prompts/*.txt text eol=lf
 measure/photo_items.json text eol=lf
+# v4.2 확인용 사진 목록: 준비한 뒤 SHA-256을 적어 두므로 줄 끝을 LF로
+measure/photo_confirm_items.json text eol=lf
