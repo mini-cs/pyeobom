@@ -49,6 +49,8 @@ def _read(kind: str, jpeg: bytes, settings: Settings, models: list[dict], brand:
         span.update(photo_status=answer["status"], photo_reason=result.reason, **result.usage)  # 읽은 글은 남기지 않는다
     if result.reason == "timeout":
         raise make_error("AI_TIMEOUT")
+    if result.reason == "api_error":  # 사진 탓이 아니다. 못 읽음으로 답하면 다시 찍게 된다
+        raise make_error("SERVICE_UNAVAILABLE")
     return answer
 
 

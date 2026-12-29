@@ -126,9 +126,10 @@ def test_unsupported_box_says_what_buttons_do(start):
 
 def test_unsupported_then_retake(start, lab, make_photo):
     page = start(answer("unsupported", "RH16TEST"))
+    b = assert_box(page, "RH16TEST는 아직 없어요", UNSUPPORTED, REQUEST_NOTE)
     lab.reply = answer("matched", "WW90T3000KW", SAMSUNG)
     with page.expect_file_chooser() as chooser:
-        box(page, "RH16TEST는 아직 없어요").get_by_role("button", name="다시 찍기").click()
+        b.get_by_role("button", name="다시 찍기").click()
     chooser.value.set_files(make_photo())
     b = assert_box(page, "WW90T3000KW 맞나요?", ["네, 이 모델로 시작", "다시 찍기", "직접 고르기"])
     expect(b).to_have_accessible_description("")

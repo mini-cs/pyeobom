@@ -314,10 +314,12 @@ function labelView({ status, text, model_id: modelId }) {
     return [`${text} 맞나요?`, [photoButton("네, 이 모델로 시작", () => { location.hash = chatHash(modelId); }, true), retake, pick]];
   }
   if (status === "unsupported") {
-    return [`${text}는 아직 없어요`, Object.entries(APPLIANCES).map(([appliance, name]) => photoButton(name, () => {
+    retake.classList.add("pill-wide");
+    const kinds = Object.entries(APPLIANCES).map(([appliance, name]) => photoButton(name, () => {
       requestedName = text;
       location.hash = `#request/${appliance}`;
-    }))];
+    }));
+    return [`${text}는 아직 없어요`, [...kinds, retake], "가전 종류를 누르면 이 모델을 요청할 수 있어요"];
   }
   if (status === "choose") return ["모델을 하나로 정하지 못했어요", [pick]];
   return ["모델명을 읽지 못했어요", [retake, pick]];
@@ -343,8 +345,14 @@ async function readLabel(file) {
   }
   if (labelStop !== stop) return;  // 그사이 화면을 옮겼거나 다른 사진을 골랐으면 버린다
   labelStop = null;
-  const [title, buttons] = view;
+  const [title, buttons, note] = view;
   const box = photoBox(title, el("p", "reask-title", title), photoActions(...buttons));
+  if (note) {  // 상자에 포커스가 가면 안내 글도 읽히게 잇는다
+    const line = el("p", "photo-note", note);
+    line.id = "photo-label-note";
+    box.firstChild.after(line);
+    box.setAttribute("aria-describedby", line.id);
+  }
   label.box.replaceChildren(box);
   announceBox(box, [label.area], label.status);
 }
@@ -414,6 +422,8 @@ function showShotFailure(message, again) {
 function editShot(text) {
   const input = el("input");
   Object.assign(input, { id: "photo-display-text", type: "text", maxLength: 40, autocomplete: "off", spellcheck: false, value: text });
+  // 5C 같은 코드를 자판이 바꾸지 않게 하고, 엔터 글쇠에 찾기를 보인다
+  for (const [name, value] of [["autocorrect", "off"], ["autocapitalize", "off"], ["enterkeyhint", "search"]]) input.setAttribute(name, value);
   const caption = el("label", null, PHOTO.field);
   caption.htmlFor = input.id;
   const error = el("p", "form-error");

@@ -249,11 +249,21 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
   border: 1px solid var(--color-border-strong); border-radius: var(--radius-md);
   font-size: var(--text-md); text-align: left; cursor: pointer;
 }
+.photo-card:active { background: var(--color-surface); }
+/* 누르는 동안의 색이 따로 있으므로 브라우저의 번쩍임을 끄고, 두 번 누르기를 기다리지 않게 하고, 길게 눌러도 버튼 글자가 선택되지 않게 한다 */
+.photo-card, .camera, .photo-actions .pill {
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  -webkit-user-select: none; user-select: none;
+}
 .photo-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .photo-actions .pill { flex: 1 1 auto; padding: var(--space-2) var(--space-4); font-size: var(--text-sm); }
+.photo-actions .pill-wide { flex-basis: 100%; }
 /* 회색 상자 위의 두 번째 버튼: 되묻기의 흰 알약과 같은 색 */
 .photo-actions .pill-white { background: var(--color-bg); color: var(--color-text); }
-.photo-actions .pill-white:hover, .photo-actions .pill-white:active { background: var(--color-border); }
+.photo-actions .pill-white:active { background: var(--color-border); }
+@media (hover: hover) { .photo-actions .pill-white:hover { background: var(--color-border); } }
+/* 손가락 화면은 누른 뒤에도 :hover가 남는다. 검은 버튼은 공통 규칙(.pill:hover)의 색을 여기서만 되돌린다 */
+@media (hover: none) { .photo-actions .pill:not(.pill-white):hover:not(:active) { background: var(--color-action); } }
 .photo-actions .pill:focus-visible { box-shadow: var(--focus-ring-surface); }
 /* 표시창 상자: 왼쪽 사진, 오른쪽 읽은 글자. 상자는 마지막 답 바로 아래에 오고 남는 자리는 그 아래로 */
 .photo-slot { flex: 1; }
@@ -271,6 +281,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
   background: none; color: var(--color-text);
   border: 0; border-radius: var(--radius-pill); cursor: pointer;
 }
+.camera:enabled:active { background: var(--color-border); }
 .camera:focus-visible { box-shadow: var(--focus-ring-surface); }
 .camera:disabled { color: var(--color-text-muted); cursor: progress; }
 .composer-box:has(.camera:not([hidden])) { padding-left: var(--space-1); }
