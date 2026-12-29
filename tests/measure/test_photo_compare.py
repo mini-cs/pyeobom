@@ -16,6 +16,7 @@ FAKE = "fake-key-for-test"
 CLOVA = "https://fake-name.apigw.ntruss.com/custom/v1/1/fake/general"
 ENV = {"UPSTAGE_API_KEY": FAKE, "CLOVA_OCR_URL": CLOVA, "CLOVA_OCR_SECRET": FAKE, "GEMINI_API_KEY": FAKE, "OPENAI_API_KEY": FAKE}
 JPEG = b"\xff\xd8\xff fake"
+SMALL = b"\xff\xd8\xff small"  # 1024로 줄인 사진 자리
 
 
 def box(x, y, w, h):
@@ -206,7 +207,8 @@ def status_error(cls, status, **body):
 
 
 @pytest.mark.parametrize("tool,model,effort,cost", [("luna-none", "gpt-6-luna", "none", 0.00015), ("luna-low", "gpt-6-luna", "low", 0.00015),
-                                                    ("terra-low", "gpt-6.1-terra", "low", 0.0015)])
+                                                    ("terra-low", "gpt-6.1-terra", "low", 0.0015),
+                                                    ("terra-low-1024", "gpt-6.1-terra", "low", 0.0015)])
 def test_openai_tools_use_service_code(tool, model, effort, cost):
     client = FakeOpenAI('{"kind": "code", "text": "5C"}')
     row = photo_api.read(tool, "display", JPEG, env=ENV, client=client, sleep=lambda s: None)
@@ -241,20 +243,27 @@ def lab(tmp_path, monkeypatch):
     (tmp_path / "practice" / "practice.json").write_bytes(practice)
     for item in items:
         (tmp_path / "practice" / f"{item['id']}.jpg").write_bytes(JPEG)
+    small = json.dumps([{"id": i["id"], "sha256": hashlib.sha256(SMALL).hexdigest()} for i in items]).encode()
+    (tmp_path / "practice-1024").mkdir()
+    (tmp_path / "practice-1024" / "practice-1024.json").write_bytes(small)
+    for item in items:
+        (tmp_path / "practice-1024" / f"{item['id']}.jpg").write_bytes(SMALL)
     report = tmp_path / "photo.md"
-    report.write_text("| 8 | a | 0.0131 | | 통과 |\n| 9 | b | 0.0262 | | 통과 |\n| 19 | c | 0.1650 | | 통과 |\n"
+    report.write_text("| 8 | a | 0.0131 | | 통과 |\n| 9 | b | 0.0262 | | 통과 |\n| 19 | c | 0.1650 | | 통과 |\n| 21 | d | 0.0750 | | 통과 |\n"
                       "| Upstage Document OCR 사진 비교 | | |\n| CLOVA OCR 사진 비교 | | |\n", encoding="utf-8")
     monkeypatch.setattr(photo_compare, "OUT", tmp_path)
     monkeypatch.setattr(photo_compare, "REPORT", report)
     monkeypatch.setattr(photo_compare, "PRACTICE_SHA256", hashlib.sha256(practice).hexdigest())
+    monkeypatch.setattr(photo_compare, "SMALL_SHA256", hashlib.sha256(small).hexdigest())
     monkeypatch.setattr(photo_compare, "load_env", lambda: None)
     monkeypatch.setattr(photo_compare, "_client", lambda tool: SimpleNamespace(close=lambda: None))
-    state = SimpleNamespace(calls=[], answers={}, tmp=tmp_path, report=report)
+    state = SimpleNamespace(calls=[], sent=set(), answers={}, tmp=tmp_path, report=report)
     good = {"kind": "code", "texts": ["OC"], "reason": "ok", "ms": 100, "cost_usd": 0.0001}
 
     def read(tool, what, jpeg, **kw):
         n = len(state.calls)
         state.calls.append(tool)
+        state.sent.add(jpeg)
         answer = state.answers.get(n, good)
         if isinstance(answer, BaseException):
             raise answer
@@ -290,7 +299,8 @@ def test_day_limit_stops_and_is_not_a_failure(lab):
     assert len(photo_compare.load_rows("gemini-hydrogen")) == 3
 
 
-@pytest.mark.parametrize("tool,gone", [("luna-none", "| 9 |"), ("terra-low", "| 19 |"), ("clova", "| CLOVA"), ("upstage-ocr", "| Upstage")])
+@pytest.mark.parametrize("tool,gone", [("luna-none", "| 9 |"), ("terra-low", "| 19 |"), ("terra-low-1024", "| 21 |"),
+                                       ("clova", "| CLOVA"), ("upstage-ocr", "| Upstage")])
 def test_no_ledger_line_no_call(lab, tool, gone):
     lab.report.write_text("".join(x for x in lab.report.read_text(encoding="utf-8").splitlines(True) if not x.startswith(gone)), encoding="utf-8")
     for command in (["smoke", "--tool", tool], ["run", "--tool", tool, "--estimate-usd", "0.01"]):
@@ -306,12 +316,29 @@ def test_openai_run_needs_estimate_within_ledger(lab, estimate):
     assert lab.calls == []
 
 
-@pytest.mark.parametrize("tool,cost", [("luna-low", 0.0011), ("terra-low", 0.005)])
+@pytest.mark.parametrize("tool,cost", [("luna-low", 0.0011), ("terra-low", 0.005), ("terra-low-1024", 0.00215)])
 def test_first_photo_over_limit_stops(lab, tool, cost):
     lab.answers = {0: {"kind": "code", "texts": ["OC"], "reason": "ok", "ms": 1, "cost_usd": cost}}
     with pytest.raises(SystemExit):
         photo_compare.main(["run", "--tool", tool, "--estimate-usd", "0.01"])
     assert len(lab.calls) == 1 and len(photo_compare.load_rows(tool)) == 1  # 읽은 것은 남긴다
+
+
+@pytest.mark.parametrize("tool,photo", [("terra-low-1024", SMALL), ("terra-low", JPEG), ("luna-none", JPEG), ("clova", JPEG)])
+def test_only_the_1024_tool_sends_small_photos(lab, tool, photo):
+    photo_compare.main(["run", "--tool", tool, "--estimate-usd", "0.01"])
+    assert lab.sent == {photo} and len(lab.calls) == 8
+    assert photo_compare.summarize(tool, photo_compare.load_items())["display"] == {"맞음": 8, "틀림": 0, "못 읽음": 0}  # 정답은 같은 것을 쓴다
+
+
+@pytest.mark.parametrize("name", ["p0.jpg", "practice-1024.json"])
+def test_changed_small_photo_stops_only_the_1024_tool(lab, name):
+    (lab.tmp / "practice-1024" / name).write_bytes(b"[]")
+    with pytest.raises(SystemExit):
+        photo_compare.main(["run", "--tool", "terra-low-1024", "--estimate-usd", "0.01"])
+    assert lab.calls == []
+    photo_compare.main(["run", "--tool", "terra-low", "--estimate-usd", "0.01"])
+    assert len(lab.calls) == 8
 
 
 def test_changed_answers_or_photo_stop_before_any_call(lab):
