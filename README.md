@@ -143,6 +143,7 @@ CRON_SECRET=             # 깨우기 /api/wake 인증(Vercel Production에 필�
 | LG 드럼세탁기 설명서 | LG전자 제품 설명서(https://www.lge.co.kr/support/product-manuals)에서 `FX24GNG`로 검색해 받음(표지 모델명 `FX25*N*`/`FX24*N*`/`FX23*N*`, 문서 번호 `MFL71792818`) | `data/manuals/WM_KOR_MFL71792818_10_251204_00_OM_WEB.pdf` |
 | LG 벽걸이 에어컨 설명서 | 같은 페이지에서 `SQ06FA1WDS`로 검색해 받음(공용 설명서, 문서 번호 `MFL71890636`) | `data/manuals/[CW_RAC_24515]_250626_MFL71890636_01_Domestic_2025_WLM_2LED_CO.pdf` |
 | LG 드럼세탁기 FX21 설명서(2차) | 같은 페이지에서 받음(표지 모델명 `FX21*NC`, 문서 번호 `MFL71792820`) | `data/manuals/WM_KOR_MFL71792820_06_251204_00_OM_WEB.pdf` |
+| 삼성 드럼세탁기 WW90T3000KW 설명서(4차) | 삼성전자서비스 다운로드 자료실(https://www.samsungsvc.co.kr/download)에서 받음(표지 모델명 `WW90T3000KW`/`WW90T3100KW`) | `data/manuals/WW90T3000KW_WW90T3100KW_2026-04-09.pdf` |
 | 해결 가이드 8개 | `data/documents.json`의 각 `source_url` | `data/guides/<id>.html` |
 
 - 가이드는 브라우저에서 **"웹페이지 전체 저장"**으로 저장합니다. 인쇄(PDF 저장)를 하면 탭 안에 숨은 설명이 빠질 수 있습니다.
@@ -165,7 +166,8 @@ done
 (Get-Content data/documents.json -Encoding utf8 -Raw | ConvertFrom-Json).id | ForEach-Object { .venv\Scripts\python -X utf8 -m ingest --doc-id $_ }
 ```
 
-- 문서마다 "조각 N개, 적용 범위 밖이라 뺀 문단 M개"가 출력됩니다. 전체 약 332개가 나와야 합니다(1차 문서 11개 기준). 2차에 더한 FX21 설명서는 조각 106개였습니다(개발일지 2026-11-27). 4차에 더한 WW90T3000KW 설명서는 조각 69개이고, 빠진 쪽(WD90H25 79 · 80쪽, SQ06 1쪽)을 바꾼 뒤 운영 데이터베이스의 전체 조각은 573행입니다(2026-12-29, `data/documents.json`에 없는 2차 측정 비교용 문서 1개의 63행 포함).
+- 문서마다 "조각 N개, 적용 범위 밖이라 뺀 문단 M개"가 출력됩니다. 전체 약 332개가 나와야 합니다(1차 문서 11개 기준, v4.2에서 빠진 쪽을 바꾼 뒤에는 335개). 2차에 더한 FX21 설명서는 조각 106개였습니다(개발일지 2026-11-27). 4차에 더한 WW90T3000KW 설명서는 조각 69개이고, 빠진 쪽(WD90H25 79 · 80쪽, SQ06 1쪽)을 바꾼 뒤 운영 데이터베이스의 전체 조각은 573행입니다(2026-12-29, `data/documents.json`에 없는 2차 측정 비교용 문서 1개의 63행 포함).
+- WD90H25 · SQ06 · WW90T3000KW 설명서는 쪽을 읽어 대조한 글(`data/read_pages/`)이 있어야 적재됩니다. 설명서 본문이라 저장소에는 해시(`data/read_pages.json`)만 있고, 글이 없으면 오류로 멈춥니다(결정기록 050).
 - 같은 문서를 다시 적재하면 그 문서의 기존 조각을 지우고 새로 넣습니다.
 
 ## 실행과 테스트
