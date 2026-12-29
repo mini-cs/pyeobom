@@ -10,7 +10,8 @@ from functools import lru_cache
 
 ALLOWED_ATTRS = {"question_masked", "model_id", "model", "input_tokens", "output_tokens", "rewrite_used", "rewrite_reason", "reasoning_tokens",
                  "refine_used", "refine_reason",  # refine_reason은 코드가 정한 값만(app/answer/refine.py RefineResult.reason)
-                 "reask_reason"}  # 코드가 정한 값만(app/answer/reask.py ReaskResult.reason). 낱말은 넣지 않는다
+                 "reask_reason",  # 코드가 정한 값만(app/answer/reask.py ReaskResult.reason). 낱말은 넣지 않는다
+                 "photo_kind", "photo_status", "photo_reason"}  # 코드가 정한 값만(app/photo/routes.py). 읽은 글은 넣지 않는다
 USAGE_KEYS = ("input_tokens", "output_tokens", "reasoning_tokens")
 
 
@@ -50,7 +51,7 @@ class Tracer:
             return
         model = attrs.pop("model", None)
         # AI 호출 단계는 generation(langfuse는 이 종류에만 토큰 수를 남긴다)
-        kwargs = {"as_type": "generation", "model": model} if name in ("llm", "rewrite", "refine", "reask") else {"as_type": "span"}
+        kwargs = {"as_type": "generation", "model": model} if name in ("llm", "rewrite", "refine", "reask", "photo") else {"as_type": "span"}
         with self._client.start_as_current_observation(name=name, metadata=attrs, **kwargs) as obs:
             yield _Span(obs)
 
