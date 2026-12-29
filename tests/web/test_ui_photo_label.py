@@ -11,7 +11,9 @@ pytestmark = pytest.mark.ui
 SAMSUNG = "washer-samsung-ww90t"
 LOADING = "글자를 읽고 있어요"
 OPEN_ERROR = "이 사진은 열 수 없어요. 다른 사진을 골라 주세요"
-BUSY = "잠깐 뒤에 다시 시도해 주세요"
+LIMIT_RULE = "사진은 10분에 5번까지 읽을 수 있어요"
+CAN_READ = "이제 사진을 읽을 수 있어요"
+HTML_429 = (429, "<html><body>Too Many Requests</body></html>")
 REQUEST_NOTE = "가전 종류를 누르면 이 모델을 요청할 수 있어요"
 UNSUPPORTED = ["세탁기", "건조기", "에어컨", "다시 찍기"]
 
@@ -197,13 +199,91 @@ def test_undecodable_file_shows_message(start, lab):
     assert lab.photos == []  # 서버로 가는 요청 0
 
 
-def test_429_html_body_shows_retry(start, lab):
-    page = start((429, "<html><body>Too Many Requests</body></html>"))
-    b = assert_box(page, BUSY, ["다시 시도", "직접 고르기"])
+# ── 횟수 제한(계획 Task 8 Step 2-1). 시간은 가짜 시계로 넘긴다 ──
+def card_says(minutes):
+    return f"늦어도 {minutes}분 뒤에 다시 찍을 수 있어요. 10분에 5번까지 읽을 수 있어요"
+
+
+def no_picker(page, press):
+    """누르는 동안 사진 고르기가 열리지 않는다."""
+    opened = []
+    page.on("filechooser", opened.append)
+    press()
+    page.wait_for_timeout(200)
+    assert opened == []
+
+
+@pytest.fixture
+def limited(lab, make_photo):
+    """라벨 사진을 골라 7분 뒤에 풀리는 횟수 제한에 걸린다."""
+    lab.reply, lab.headers = HTML_429, {"Retry-After": "420"}
+    page = lab.open()
+    page.clock.install()
+    go_category(page)
+    choose(page, make_photo())
+    b = assert_box(page, "늦어도 7분 뒤에 읽을 수 있어요", ["직접 고르기"], LIMIT_RULE)
+    expect(b).to_have_accessible_description(LIMIT_RULE)
+    expect(b.locator("img")).to_have_count(0)
+    return page
+
+
+def test_limit_box_then_same_photo_again(limited, lab):
+    page = limited
+    page.clock.fast_forward(60_000)
+    expect(box(page, "늦어도 6분 뒤에 읽을 수 있어요")).to_be_visible()
+    live = page.locator("#photo-label-status")
+    expect(live).to_have_text("")  # 1분마다 바뀌는 숫자는 알리지 않는다
+    page.clock.fast_forward(6 * 60_000)
+    b = box(page, CAN_READ)
+    expect(b.locator("p:visible")).to_have_text([CAN_READ])
+    expect(b.get_by_role("button")).to_have_text(["직접 고르기", "다시 시도"])
+    expect(b).to_have_accessible_description("")
+    expect(live).to_have_text(CAN_READ)
     lab.reply = answer("choose")
     b.get_by_role("button", name="다시 시도").click()  # 사진을 다시 고르지 않아도 된다
     assert_box(page, "모델을 하나로 정하지 못했어요", ["직접 고르기"])
     assert len(lab.photos) == 2 and lab.photos[0]["body"] == lab.photos[1]["body"]
+
+
+def test_limited_card_stays_locked_until_time(limited, lab):
+    page = limited
+    page.get_by_role("button", name="직접 고르기").click()
+    expect(page.get_by_role("button", name="세탁기", exact=True)).to_be_focused()
+    expect(card(page)).to_have_accessible_name(f"라벨 사진으로 바로 찾기 {card_says(7)}")
+    expect(card(page)).to_have_attribute("aria-disabled", "true")
+    no_picker(page, lambda: card(page).click(force=True))
+    expect(page.locator("#photo-label [role=group]")).to_have_count(0)
+    page.clock.fast_forward(60_000)
+    expect(card(page)).to_contain_text(card_says(6))
+    page.evaluate("location.hash = '#model/washer'")  # 화면을 옮겼다 와도 남는다
+    expect(card(page)).to_be_hidden()
+    page.evaluate("location.hash = '#category'")
+    expect(card(page)).to_contain_text(card_says(6))
+    page.clock.fast_forward(6 * 60_000)
+    expect(card(page)).to_have_accessible_name("라벨 사진으로 바로 찾기 가전 종류를 고르지 않아도 돼요")
+    expect(card(page)).not_to_have_attribute("aria-disabled", "true")
+    assert len(lab.photos) == 1
+
+
+def test_photo_picked_before_the_lock_is_not_sent(lab, make_photo):
+    """표시창 사진의 답을 기다리다 라벨 화면으로 옮겨 사진 고르기를 연 사이에 잠기면, 고른 사진을 보내지 않는다."""
+    lab.go.clear()
+    lab.reply, lab.headers = HTML_429, {"Retry-After": "420"}
+    page = lab.open()
+    page.evaluate(f"location.hash = '#chat/{SAMSUNG}'")
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="표시창 사진으로 묻기").click()
+    chooser.value.set_files(make_photo())
+    expect(page.locator("#photo-display-box .loading")).to_be_visible()
+    page.evaluate("location.hash = '#category'")
+    expect(card(page)).to_be_visible()
+    with page.expect_file_chooser() as chooser:
+        card(page).click()
+    lab.go.set()
+    expect(page.locator("#photo-label-open")).to_have_attribute("aria-disabled", "true")
+    chooser.value.set_files(make_photo())
+    expect(box(page, "늦어도 7분 뒤에 읽을 수 있어요")).to_be_visible()
+    assert len(lab.photos) == 1
 
 
 @pytest.mark.parametrize("reply,title,first", [

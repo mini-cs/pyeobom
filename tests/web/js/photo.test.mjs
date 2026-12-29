@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { displayQuestion, fitSize, PhotoError, sendPhoto, typedQuestion } from "../../../public/js/photo.js";
+import { displayQuestion, fitSize, minutesLeft, PhotoError, sendPhoto, typedQuestion, unlockTime } from "../../../public/js/photo.js";
 
 test("fitSize: 긴 변 1024, 비율 그대로, 작은 사진은 그대로", () => {
   assert.deepEqual(fitSize(4032, 3024), { width: 1024, height: 768 });
@@ -55,4 +55,41 @@ test("sendPhoto: 오류마다 까닭과 안내", async () => {
     const e = await failure(reply);
     assert.deepEqual([e.reason, e.message], ["failed", "일시적인 문제가 생겼어요. 잠시 후 다시 시도해 주세요"]);
   }
+});
+
+const MINUTE = 60_000;
+const NOW = 1_800_000_000_000;
+
+test("unlockTime: Retry-After가 1 ~ 600의 정수면 그 값", () => {
+  for (const seconds of [1, 420, 600]) assert.equal(unlockTime(String(seconds), [], NOW), NOW + seconds * 1000);
+});
+
+test("unlockTime: Retry-After가 없거나 이상하면 받은 답의 시각으로", () => {
+  const five = [9, 8, 6, 4, 1].map((ago) => NOW - ago * MINUTE);
+  for (const header of [null, "", "0", "601", "-5", "1.5", "7m", "1e2", "Wed, 21 Oct 2026 07:28:00 GMT"]) {
+    assert.equal(unlockTime(header, five, NOW), NOW + MINUTE);  // 다섯 개: 뒤에서 다섯 번째(9분 전) + 10분
+    assert.equal(unlockTime(header, five.slice(1), NOW), NOW + 10 * MINUTE);  // 네 개: 지금 + 10분
+    assert.equal(unlockTime(header, [], NOW), NOW + 10 * MINUTE);
+  }
+  assert.equal(unlockTime(null, [NOW - 9.5 * MINUTE, ...five], NOW), NOW + MINUTE);  // 여섯 개여도 뒤에서 다섯 번째
+  assert.equal(unlockTime(null, [NOW - 10 * MINUTE, ...five.slice(1)], NOW), NOW + 10 * MINUTE);  // 10분이 지난 것은 세지 않는다
+});
+
+test("minutesLeft: 올림, 가장 작은 값은 1", () => {
+  assert.deepEqual([1, 59_999, MINUTE, MINUTE + 1, 10 * MINUTE].map((ms) => minutesLeft(NOW + ms, NOW)), [1, 1, 1, 2, 10]);
+  assert.equal(minutesLeft(NOW - 5, NOW), 1);
+});
+
+test("sendPhoto: 429면 풀리는 시각을 주고, 429가 아닌 답을 받은 시각만 센다", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const limited = (headers) => failure(() => new Response("<html>", { status: 429, headers }));
+  assert.equal((await limited({ "Retry-After": "420" })).until, NOW + 420_000);
+  await withFetch(() => Response.json({ status: "listed" }), () => sendPhoto(blob, { kind: "display" }));
+  t.mock.timers.setTime(NOW + 3 * MINUTE);
+  await failure(() => new Response("<html>", { status: 502 }));  // 오류 답도 횟수에 든다
+  await failure(() => { throw new TypeError("network"); });  // 답을 받지 못한 것은 세지 않는다
+  for (let i = 0; i < 2; i += 1) await failure(() => Response.json({}, { status: 400 }));
+  assert.equal((await limited()).until, NOW + 13 * MINUTE);  // 네 개
+  await withFetch(() => Response.json({ status: "listed" }), () => sendPhoto(blob, { kind: "display" }));
+  assert.equal((await limited()).until, NOW + 10 * MINUTE);  // 다섯 개: 첫 답 + 10분
 });

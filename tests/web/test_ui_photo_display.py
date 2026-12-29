@@ -13,6 +13,8 @@ UNLISTED = "설명서 목록에 없는 글자예요"
 OPEN_ERROR = "이 사진은 열 수 없어요. 다른 사진을 골라 주세요"
 BUSY = "잠깐 뒤에 다시 시도해 주세요"
 SENTENCE = "가짜 문장을 확인하세요"
+LIMIT_RULE = "사진은 10분에 5번까지 읽을 수 있어요"
+CAN_READ = "이제 사진을 읽을 수 있어요"
 HTML_429 = (429, "<html><body>Too Many Requests</body></html>")
 
 
@@ -219,12 +221,8 @@ def test_loading_is_announced(lab, make_photo):
 
 
 def test_429_html_body_shows_retry(start, lab):
-    """사진 · 질문 · 되묻기 요청 모두 HTML로 온 429를 같은 안내로 보인다."""
-    page = start(HTML_429, ask=lambda body: HTML_429, reask=True)
-    expect(box(page).locator("p")).to_have_text([BUSY])
-    expect(box(page).get_by_role("button")).to_have_text(["다시 시도", "직접 적기"])
-    lab.reply = answer("listed", "5C")
-    button(page, "다시 시도").click()
+    """질문 · 되묻기 요청은 HTML로 온 429를 같은 안내로 보인다(사진의 429는 아래 횟수 제한)."""
+    page = start(answer("listed", "5C"), ask=lambda body: HTML_429, reask=True)
     button(page, "5C로 찾기").click()
     card = page.locator(".error-card")  # 질문이 429
     expect(card).to_contain_text(BUSY)
@@ -333,3 +331,147 @@ def test_only_question_text_is_stored(start):
     expect(page.locator(".turn .bubble")).to_have_text(["표시창에 5C 표시가 떠요"])
     expect(page.locator(".thread img")).to_have_count(0)
     expect(box(page)).to_have_count(0)
+
+
+# ── 횟수 제한(계획 Task 8 Step 2-1). 시간은 가짜 시계로 넘긴다 ──
+def limit_title(minutes):
+    return f"늦어도 {minutes}분 뒤에 읽을 수 있어요"
+
+
+def reason(minutes):
+    return f"사진은 늦어도 {minutes}분 뒤에 다시 찍을 수 있어요. 10분에 5번까지 읽을 수 있어요"
+
+
+def expect_locked(page, minutes):
+    expect(camera(page)).to_have_attribute("aria-disabled", "true")
+    expect(camera(page)).to_have_text(f"{minutes}분")
+    expect(camera(page)).to_have_accessible_name(f"표시창 사진으로 묻기, 늦어도 {minutes}분 뒤에 다시 찍을 수 있어요")
+
+
+def expect_unlocked(page):
+    expect(camera(page)).not_to_have_attribute("aria-disabled", "true")
+    expect(camera(page)).to_have_text("")
+    expect(camera(page)).to_have_accessible_name("표시창 사진으로 묻기")
+
+
+def press_locked_camera(page):
+    """잠긴 카메라를 눌러도 사진 고르기가 열리지 않는다."""
+    opened = []
+    page.on("filechooser", opened.append)
+    camera(page).click(force=True)
+    page.wait_for_timeout(200)
+    assert opened == []
+
+
+@pytest.fixture
+def limited(lab, make_photo):
+    """표시창 사진을 골라 횟수 제한에 걸린다."""
+    def go(minutes=7, retry_after="420", **kw):
+        lab.reply, lab.headers, lab.ask_reply = HTML_429, {"Retry-After": retry_after} if retry_after else {}, found
+        page = lab.open(**kw)
+        page.clock.install()
+        open_chat(page)
+        choose(page, make_photo())
+        expect(box(page).locator("p:visible")).to_have_text([limit_title(minutes), LIMIT_RULE])
+        expect(box(page).get_by_role("button")).to_have_text(["직접 적기"])
+        return page
+    return go
+
+
+def test_limit_box_then_same_photo_again(limited, lab):
+    page = limited()
+    expect(box(page)).to_be_focused()
+    expect(box(page)).to_have_accessible_name(limit_title(7))
+    expect(box(page)).to_have_accessible_description(LIMIT_RULE)
+    expect(box(page).locator("img")).to_be_visible()
+    expect_locked(page, 7)
+    page.clock.fast_forward(60_000)
+    expect(box(page)).to_have_accessible_name(limit_title(6))
+    expect(box(page).locator("p").first).to_have_text(limit_title(6))
+    expect_locked(page, 6)
+    expect(page.locator("#chat-status")).to_have_text("")  # 1분마다 바뀌는 숫자는 알리지 않는다
+    button(page, "직접 적기").focus()
+    page.clock.fast_forward(6 * 60_000)
+    expect(box(page).locator("p:visible")).to_have_text([CAN_READ])
+    expect(box(page).get_by_role("button")).to_have_text(["직접 적기", "다시 시도"])
+    expect(box(page)).to_have_accessible_name(CAN_READ)
+    expect(box(page)).to_have_accessible_description("")
+    expect(button(page, "직접 적기")).to_be_focused()  # 풀려도 포커스를 뺏지 않는다
+    expect(page.locator("#chat-status")).to_have_text(CAN_READ)
+    expect_unlocked(page)
+    lab.reply = answer("listed", "5C")
+    button(page, "다시 시도").click()
+    expect(button(page, "5C로 찾기")).to_be_visible()
+    assert len(lab.photos) == 2 and lab.photos[0]["body"] == lab.photos[1]["body"]
+
+
+@pytest.mark.parametrize("retry_after,minutes", [(None, 10), ("0", 10), ("99999", 10), ("<b>7</b>", 10), ("61", 2), ("50", 1)])
+def test_limit_minutes(limited, retry_after, minutes):
+    expect(camera(limited(minutes, retry_after))).to_have_text(f"{minutes}분")
+
+
+def test_limited_again_counts_anew(limited, lab):
+    page = limited()
+    page.clock.fast_forward(7 * 60_000)
+    lab.headers = {"Retry-After": "180"}
+    button(page, "다시 시도").click()
+    expect(box(page).locator("p:visible")).to_have_text([limit_title(3), LIMIT_RULE])
+    expect_locked(page, 3)
+    page.clock.fast_forward(3 * 60_000)
+    expect(box(page).locator("p:visible")).to_have_text([CAN_READ])
+    expect_unlocked(page)
+
+
+def test_locked_camera_says_why_and_typing_still_works(limited, lab):
+    page = limited()
+    expect(page.get_by_text(reason(7))).to_be_hidden()
+    press_locked_camera(page)
+    note = page.locator("#photo-limit-note")
+    expect(note).to_have_text(reason(7))
+    expect(note).to_be_visible()
+    expect(page.locator("#chat-status")).to_have_text(reason(7))
+    assert note.bounding_box()["y"] < page.locator(".composer-box").bounding_box()["y"]
+    page.clock.fast_forward(60_000)
+    expect(note).to_have_text(reason(6))
+    button(page, "직접 적기").click()
+    box(page).get_by_label("표시창에 보이는 글자").fill("5C")
+    button(page, "찾기").click()
+    expect(page.locator(".turn .answer")).to_be_visible()  # 글 질문은 막지 않는다
+    assert [a["question"] for a in lab.asks] == ["표시창에 5C 표시가 떠요"]
+    expect(box(page)).to_have_count(0)
+    expect(note).to_be_hidden()
+    expect_locked(page, 6)  # 상자가 사라져도 잠금은 남는다
+    press_locked_camera(page)
+    expect(note).to_be_visible()
+    page.clock.fast_forward(6 * 60_000)
+    expect(note).to_be_hidden()
+    expect_unlocked(page)
+    assert len(lab.photos) == 1
+
+
+def test_lock_follows_to_other_model_and_label_screen(limited, lab):
+    page = limited()
+    open_chat(page, LG)
+    expect(box(page)).to_have_count(0)
+    expect_locked(page, 7)
+    page.evaluate("location.hash = '#category'")
+    label = page.locator("#photo-label-open")
+    expect(label).to_have_attribute("aria-disabled", "true")
+    expect(label).to_contain_text("늦어도 7분 뒤에 다시 찍을 수 있어요")
+    page.clock.fast_forward(7 * 60_000)
+    expect(label).not_to_have_attribute("aria-disabled", "true")
+    open_chat(page, SAMSUNG)
+    expect_unlocked(page)
+    assert len(lab.photos) == 1
+
+
+def test_limit_time_is_not_stored(limited):
+    page = limited()
+    assert page.evaluate("[localStorage.length, sessionStorage.length]") == [0, 0]
+
+
+def test_clock_set_back_does_not_lock_longer(limited):  # 기기 시계를 뒤로 돌려도 "늦어도 70분"이 되지 않는다
+    page = limited()
+    page.evaluate("() => { const now = Date.now; Date.now = () => now() - 3600_000; }")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect_locked(page, 10)
