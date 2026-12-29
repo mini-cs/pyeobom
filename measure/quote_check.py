@@ -60,8 +60,10 @@ def _quote_reason(quote: str, chunk: Chunk, chunks: list[Chunk]) -> str:
         others = [_squash(c.content) for c in chunks]
         if all(any(p in t for t in others) for p in parts):
             return "다른 조각"
-        words = iter(text.split())
-        return "자리가 아님" if all(w in words for w in _squash(quote).split()) else "낱말이 다름"
+        wanted, words = _squash(quote).split(), iter(text.split())
+        if not set(wanted) <= set(text.split()):
+            return "낱말이 다름"
+        return "자리가 아님" if all(w in words for w in wanted) else "낱말의 차례가 다름"
     if not _in_order(parts, text):
         return "차례가 다름"
     with patch.object(check, "MIN_JOINED", 1):
