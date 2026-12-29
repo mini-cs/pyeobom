@@ -34,7 +34,7 @@ def test_broken_header_is_none():
 
 def test_marker_without_length_cannot_hide_the_size():
     """길이가 없는 칸을 길이가 있는 칸으로 보고 건너뛰면, 진짜 크기를 지나 뒤에 숨긴 작은 크기를 읽게 된다."""
-    big, small = jpeg(3000, 2000), jpeg(8, 8)
+    big, small = jpeg(1500, 1200, quality=10), jpeg(8, 8)
     for marker in (0x00, 0x01, 0xD0, 0xD7):
         data = big[:2] + bytes([0xFF, marker]) + big[2:]
         jump = 4 + int.from_bytes(data[4:6], "big")  # 다음 칸의 앞 두 바이트를 길이로 읽었을 때 닿는 자리
