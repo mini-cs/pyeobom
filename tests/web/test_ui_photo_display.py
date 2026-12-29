@@ -146,6 +146,21 @@ def test_edit_then_ask(start, lab, typed, question):
     expect(box(page)).to_have_count(0)
 
 
+def test_edit_field_keyboard(start):
+    page = start(answer("listed", "5C"))
+    button(page, "고치기").click()
+    field = box(page).get_by_label("표시창에 보이는 글자")
+    for name, value in (("autocorrect", "off"), ("autocapitalize", "off"), ("enterkeyhint", "search")):
+        expect(field).to_have_attribute(name, value)
+
+
+def test_black_button_color_returns_after_tap(start, assert_color_returns):
+    page = start(answer("listed", "5C"), has_touch=True, is_mobile=True)
+    button(page, "고치기").click()
+    box(page).get_by_label("표시창에 보이는 글자").fill("")
+    assert_color_returns(page, button(page, "찾기"))
+
+
 def test_blank_edit_is_not_sent(start, lab):
     page = start(answer("listed", "5C"))
     button(page, "고치기").click()
@@ -179,6 +194,12 @@ def test_undecodable_file_shows_message(start, lab):
     expect(box(page).get_by_role("button")).to_have_text(["다시 찍기", "직접 적기"])
     expect(box(page).locator("img")).to_have_count(0)
     assert lab.photos == []
+
+
+def test_service_error_shows_retry(start):
+    page = start((503, {"error_code": "SERVICE_UNAVAILABLE", "message": "일시적인 문제(테스트)"}))
+    expect(box(page).locator("p")).to_have_text(["일시적인 문제(테스트)"])
+    expect(box(page).get_by_role("button")).to_have_text(["다시 시도", "직접 적기"])
 
 
 def test_loading_is_announced(lab, make_photo):

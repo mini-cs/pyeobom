@@ -205,6 +205,20 @@ def test_timeout_is_ai_timeout(client_on, reader, spans):
     assert spans[-1] == {"metadata": {"photo_status": "unreadable", "photo_reason": "timeout"}}
 
 
+@pytest.mark.parametrize("kind", ["label", "display"])
+def test_api_error_is_not_blamed_on_photo(client_on, reader, spans, kind):
+    reader.result = PhotoRead("unreadable", [], "api_error")
+    assert error(post(client_on, kind, WASHER)) == (503, "SERVICE_UNAVAILABLE", "일시적인 문제가 생겼어요. 잠시 후 다시 시도해 주세요")
+    assert spans[-1] == {"metadata": {"photo_status": "unreadable", "photo_reason": "api_error"}}
+
+
+@pytest.mark.parametrize("reason", ["not_json", "unreadable"])
+def test_bad_answer_is_unreadable(client_on, reader, reason):
+    reader.result = PhotoRead("unreadable", [], reason)
+    res = post(client_on, "label")
+    assert (res.status_code, res.json()["status"]) == (200, "unreadable")
+
+
 def test_photo_error_returns_json(client_on, reader, caplog):
     reader.result = RuntimeError("boom secret")
     res = post(client_on, "label")

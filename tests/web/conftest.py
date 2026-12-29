@@ -99,9 +99,9 @@ class PhotoLab:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def open(self, photo=("label", "display"), reask=False):
+    def open(self, photo=("label", "display"), reask=False, **device):
         context = self.browser.new_context(viewport={"width": 390, "height": 844},
-                                           base_url=f"http://127.0.0.1:{self.server.server_port}")
+                                           base_url=f"http://127.0.0.1:{self.server.server_port}", **device)
         context.set_default_timeout(8000)
         self.contexts.append(context)
         config = {"supabase_url": "https://supabase.test", "supabase_anon_key": "fake"}
@@ -143,3 +143,16 @@ def lab(each_browser):
 @pytest.fixture
 def make_photo():
     return photo_file
+
+
+@pytest.fixture
+def assert_color_returns():
+    """손가락으로 누른 뒤 바탕색이 누르기 전으로 돌아오는지. 화면은 lab.open(has_touch=True, is_mobile=True)로 연다."""
+    def check(page, button):
+        assert page.evaluate("matchMedia('(hover: none)').matches")
+        color = "(b) => getComputedStyle(b).backgroundColor"
+        before = button.evaluate(color)
+        button.tap()
+        page.wait_for_timeout(400)  # 색이 바뀌는 시간(150ms)보다 길게
+        assert button.evaluate(color) == before
+    return check

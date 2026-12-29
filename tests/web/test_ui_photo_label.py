@@ -12,6 +12,8 @@ SAMSUNG = "washer-samsung-ww90t"
 LOADING = "글자를 읽고 있어요"
 OPEN_ERROR = "이 사진은 열 수 없어요. 다른 사진을 골라 주세요"
 BUSY = "잠깐 뒤에 다시 시도해 주세요"
+REQUEST_NOTE = "가전 종류를 누르면 이 모델을 요청할 수 있어요"
+UNSUPPORTED = ["세탁기", "건조기", "에어컨", "다시 찍기"]
 
 
 def answer(status, text=None, model_id=None):
@@ -38,10 +40,10 @@ def box(page, title):
     return page.get_by_role("group", name=title, exact=True)
 
 
-def assert_box(page, title, buttons):
+def assert_box(page, title, buttons, note=None):
     b = box(page, title)
     expect(b).to_be_visible()
-    expect(b.locator("p")).to_have_text([title])
+    expect(b.locator("p")).to_have_text([title, note] if note else [title])
     expect(b.get_by_role("button")).to_have_text(buttons)
     expect(b).to_be_focused()  # 카드가 사라져도 포커스가 body로 떨어지지 않고, 제목이 읽힌다
     expect(card(page)).to_be_hidden()
@@ -100,7 +102,7 @@ def test_unsupported_opens_request_filled(start, name, appliance):
     page = start(answer("unsupported", "RH16TEST"))
     sent = []
     page.on("request", lambda r: sent.append(r.url))
-    b = assert_box(page, "RH16TEST는 아직 없어요", ["세탁기", "건조기", "에어컨"])
+    b = assert_box(page, "RH16TEST는 아직 없어요", UNSUPPORTED, REQUEST_NOTE)
     b.get_by_role("button", name=name).click()
     page.wait_for_url(f"**/#request/{appliance}")  # 주소에 모델명이 없음
     expect(page.locator("#request-kind")).to_have_text(name)
@@ -109,6 +111,38 @@ def test_unsupported_opens_request_filled(start, name, appliance):
     page.keyboard.press("Escape")
     expect(page.locator("#request-model")).to_have_value("RH16TEST")
     assert not [u for u in sent if "model_requests" in u or "RH16TEST" in u]  # 보내는 것은 사용자가 한다
+
+
+def test_unsupported_box_says_what_buttons_do(start):
+    page = start(answer("unsupported", "RH16TEST"))
+    b = assert_box(page, "RH16TEST는 아직 없어요", UNSUPPORTED, REQUEST_NOTE)
+    expect(b).to_have_accessible_description(REQUEST_NOTE)  # 상자에 포커스가 가면 안내 글도 읽힌다
+    note, *kinds, retake = [e.bounding_box() for e in [b.get_by_text(REQUEST_NOTE), *b.get_by_role("button").all()]]
+    assert len({k["y"] for k in kinds}) == 1 and note["y"] + note["height"] <= kinds[0]["y"]  # 글 아래 한 줄에 셋
+    assert retake["y"] >= kinds[0]["y"] + kinds[0]["height"]  # 그 아래 줄에 너비를 채운 [다시 찍기]
+    assert retake["x"] == pytest.approx(kinds[0]["x"], abs=1)
+    assert retake["width"] == pytest.approx(kinds[-1]["x"] + kinds[-1]["width"] - kinds[0]["x"], abs=1)
+
+
+def test_unsupported_then_retake(start, lab, make_photo):
+    page = start(answer("unsupported", "RH16TEST"))
+    lab.reply = answer("matched", "WW90T3000KW", SAMSUNG)
+    with page.expect_file_chooser() as chooser:
+        box(page, "RH16TEST는 아직 없어요").get_by_role("button", name="다시 찍기").click()
+    chooser.value.set_files(make_photo())
+    b = assert_box(page, "WW90T3000KW 맞나요?", ["네, 이 모델로 시작", "다시 찍기", "직접 고르기"])
+    expect(b).to_have_accessible_description("")
+    page.evaluate("location.hash = '#request/washer'")
+    expect(page.locator("#request-kind")).to_have_text("세탁기")
+    expect(page.locator("#request-model")).to_have_value("")  # 잘못 읽은 모델명은 남지 않는다
+
+
+def test_button_color_returns_after_tap(lab, make_photo, assert_color_returns):
+    lab.reply = answer("unreadable")
+    page = lab.open(has_touch=True, is_mobile=True)
+    go_category(page)
+    choose(page, make_photo())
+    assert_color_returns(page, box(page, "모델명을 읽지 못했어요").get_by_role("button", name="다시 찍기"))
 
 
 def test_unsupported_name_is_used_once(start):
@@ -156,6 +190,7 @@ def test_429_html_body_shows_retry(start, lab):
 
 @pytest.mark.parametrize("reply,title,first", [
     ((504, {"error_code": "AI_TIMEOUT", "message": "답변이 늦어지고 있어요(테스트)"}), "답변이 늦어지고 있어요(테스트)", "다시 시도"),
+    ((503, {"error_code": "SERVICE_UNAVAILABLE", "message": "일시적인 문제(테스트)"}), "일시적인 문제(테스트)", "다시 시도"),
     ((502, "<html>"), "일시적인 문제가 생겼어요. 잠시 후 다시 시도해 주세요", "다시 시도"),
     ((400, {"error_code": "PHOTO_INVALID", "message": OPEN_ERROR}), OPEN_ERROR, "다시 찍기")])
 def test_server_errors(start, reply, title, first):
