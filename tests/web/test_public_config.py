@@ -20,7 +20,8 @@ SERVER_ONLY = ("SUPABASE_SERVICE_KEY", "RESEND_API_KEY", "NOTIFY_WEBHOOK_SECRET"
 def client(monkeypatch):
     for key, value in FAKE.items():
         monkeypatch.setenv(key, value)
-    monkeypatch.delenv("REASK_MODEL", raising=False)  # deepeval 플러그인이 로컬 .env를 읽어 올려도 꺼진 상태에서 시작
+    for key in ("REASK_MODEL", "PHOTO_MODEL", "PHOTO_KINDS"):  # deepeval 플러그인이 로컬 .env를 읽어 올려도 꺼진 상태에서 시작
+        monkeypatch.delenv(key, raising=False)
     get_settings.cache_clear()
     yield TestClient(create_app())
     get_settings.cache_clear()
@@ -53,3 +54,16 @@ def test_public_config_has_reask_only_when_on(client, monkeypatch):
     res = client.get("/api/public-config")
     assert res.json() == {"supabase_url": FAKE["SUPABASE_URL"], "supabase_anon_key": FAKE["SUPABASE_ANON_KEY"], "reask": True}
     assert "gpt-6-luna" not in res.text
+
+
+@pytest.mark.parametrize("model,kinds,photo", [
+    ("gpt-6.1-terra", "label,display", ["label", "display"]), ("gpt-6.1-terra", "label", ["label"]),
+    ("gpt-6.1-terra", "", None), ("", "label,display", None)])
+def test_public_config_has_photo_kinds_only_when_on(client, monkeypatch, model, kinds, photo):  # 사진으로 묻기(v4.2)
+    monkeypatch.setenv("PHOTO_MODEL", model)
+    monkeypatch.setenv("PHOTO_KINDS", kinds)
+    get_settings.cache_clear()
+    res = client.get("/api/public-config")
+    assert res.json().get("photo") == photo
+    assert ("photo" in res.json()) == (photo is not None)
+    assert "terra" not in res.text
