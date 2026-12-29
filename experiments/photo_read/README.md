@@ -49,3 +49,26 @@ uv pip install --python $V/ovisocr3/Scripts/python.exe transformers accelerate p
 ```
 
 설치를 확인할 때는 비교에 없는 WW90T 6쪽 한 장만 읽혔다. 글이 비지 않았는지, 끝까지 왔는지, 시간만 보았다: PaddleOCR-VL 54,102ms, OvisOCR3 62,100ms(새 토큰 735, 상한에 걸리지 않음).
+
+## 사진 읽기 도구(v4.2 2 · 3단계): RapidOCR
+
+라벨 · 표시창 사진의 글자를 읽는 도구 비교에 쓴다. 부르는 것과 세는 것은 `measure/photo_compare.py`가 하고, 정한 것과 수치는 `docs/평가/photo.md`에 적는다. 위의 두 도구와 달리 가상환경이 `measure/out/photo_read/venv`에 있고, 결과 한 줄은 `{"file", "boxes", "ms"}`다(글마다 네 꼭짓점).
+
+```bash
+V=measure/out/photo_read/venv
+uv venv --python 3.12 $V
+uv pip install --python $V/Scripts/python.exe rapidocr==3.10.1 onnxruntime
+.venv/Scripts/python -m measure.photo_compare smoke --tool rapidocr
+```
+
+- 꾸러미(2026-12-29): rapidocr 3.10.1, onnxruntime 1.32.0(CPU), opencv-python-headless 5.1.0.95, numpy 2.6.0. 라이선스는 rapidocr Apache-2.0, onnxruntime MIT다.
+- 바꾼 옵션: 글자 모델 `Rec.lang_type` KOREAN · `Rec.ocr_version` PPOCRV5 · `Rec.model_type` MOBILE. 나머지는 기본값이다. 점수가 0.5보다 낮은 글을 버리는 것(`text_score`)도 기본값 그대로다.
+- 모델 파일은 가상환경의 `rapidocr/models/`에 있다. 한글 글자 모델만 처음 돌 때 modelscope.cn에서 받았고, 나머지는 꾸러미에 들어 있다. 받은 파일의 해시는 꾸러미의 `default_models.yaml`에 적힌 값과 같다.
+
+| 파일 | 하는 일 | SHA-256 |
+|---|---|---|
+| `korean_PP-OCRv5_rec_mobile.onnx` | 글자 읽기(받음) | `cd6e2ea50f6943ca7271eb8c56a877a5a90720b7047fe9c41a2e541a25773c9b` |
+| `PP-OCRv6_det_small.onnx` | 글자 자리 찾기(들어 있음) | `090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f` |
+| `ch_ppocr_mobile_v2.0_cls_mobile.onnx` | 글자 방향(들어 있음) | `e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c` |
+
+- `ms`에 모델을 여는 시간이 들어가지 않게, 읽기 전에 세 모델을 먼저 연다(3.10부터 처음 쓸 때 연다).
