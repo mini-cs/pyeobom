@@ -43,8 +43,8 @@ def test_prompt_files_are_fixed(what):
     assert prompt_sha256(what) == PROMPTS[what][1]
 
 
-def test_label_prompt_is_the_new_one():  # 새 판(v2). 연습 기준을 못 넘으면 v1로 되돌린다((319))
-    assert PROMPTS["label"] == ("photo_label_v2.txt", "ad679d1a962a1da910a98e909f3a525ab01ee7fc20410d649d277c84ef069c7a")
+def test_label_prompt_is_v1():  # 새 판(v2)은 연습 기준 (319)를 못 넘어 쓰지 않는다. v2 파일은 그 결과의 기록으로만 둔다
+    assert PROMPTS["label"] == ("photo_label_v1.txt", "8177816297a37a7e4361cdb549458e3a5e457871efc9a75b396116d15f1f49fb")
 
 
 @pytest.mark.parametrize("what,effort", [("display", "none"), ("label", "low")])

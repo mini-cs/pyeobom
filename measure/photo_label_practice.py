@@ -4,6 +4,7 @@
 사진과 읽은 글은 measure/out/photo_read/(git 밖)에만 두고 화면에는 숫자와 사진 번호만 낸다. 기준은 docs/평가/photo.md에 먼저 적었다.
 CLI: python -m measure.photo_label_practice read --estimate-usd <장부에 적은 예상> | score
 read가 낸 SHA-256을 photo.md에 적고 커밋해야 score가 돈다. 부르는 법과 세는 법은 앞의 측정(photo_confirm · photo_compare)과 같다.
+2026-12-29에 한 번 읽었고 기준을 못 넘어 app/photo/read.py는 v1로 되돌렸다. 그래서 read는 이제 멈춘다.
 """
 import argparse
 import json
@@ -17,8 +18,7 @@ from measure import photo_confirm as pc
 from measure.budget import check_budget
 from measure.photo_compare import OUT, RESULTS, SMALL_TOOL, _checked_json, final_rows, judge, load_items, photo_path, picked
 
-PROMPT = PROMPTS["label"]
-WANTED_PROMPT = ("photo_label_v2.txt", "ad679d1a962a1da910a98e909f3a525ab01ee7fc20410d649d277c84ef069c7a")
+NEW_PROMPT = ("photo_label_v2.txt", "ad679d1a962a1da910a98e909f3a525ab01ee7fc20410d649d277c84ef069c7a")
 NEW_SHA256 = "c75d64cb4eef5e06602a69041db89eafee2e09ee4925bfa0f8d210af3c59e0bd"
 LEDGER, RULE = "| 22 |", "**(319)**"
 GROUPS = ("옛 그림", "사용자 사진", "새 그림")
@@ -53,7 +53,7 @@ def read(estimate_usd: float) -> None:
     print(f"커밋 {pc._check_committed()}")  # 요청문과 부르고 세는 코드
     if RULE not in _committed_report():
         raise SystemExit(f"연습 기준 {RULE}가 커밋된 {pc.REPORT.name}에 없어 부르지 않음")
-    if PROMPT != WANTED_PROMPT or prompt_sha256("label") != PROMPT[1]:
+    if PROMPTS["label"] != NEW_PROMPT or prompt_sha256("label") != NEW_PROMPT[1]:
         raise SystemExit("라벨 요청문이 새 판이 아니어서 부르지 않음")
     paths, rows = {i["id"]: i["path"] for i in _items()}, pc.read_rows(_path())
     if set(paths) <= set(final_rows(rows)):

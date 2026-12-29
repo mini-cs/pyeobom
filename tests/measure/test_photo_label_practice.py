@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.photo.read import PROMPTS
 from measure import photo_confirm as pc
 from measure import photo_label_practice as lp
 from measure.page_api import PageApiError
@@ -48,6 +49,7 @@ def lab(tmp_path, monkeypatch):
                         "load_env": lambda: None, "_client": lambda tool: SimpleNamespace(close=lambda: None)}.items():
         monkeypatch.setattr(pc, name, value)
     monkeypatch.setattr(lp, "OUT", out)
+    monkeypatch.setitem(PROMPTS, "label", lp.NEW_PROMPT)
     monkeypatch.setattr(lp, "NEW_SHA256", sha((out / "practice-label2" / "practice-label2.json").read_bytes()))
     monkeypatch.setattr(lp, "load_items", lambda tool: old if tool == "terra-low-1024" else pytest.fail(tool))
     monkeypatch.setattr(lp, "photo_path", lambda tool, item: out / "practice-1024" / f"{item['id']}.jpg")
@@ -90,7 +92,7 @@ def lab(tmp_path, monkeypatch):
 
 
 def test_prompt_is_the_new_one():
-    assert lp.PROMPT == ("photo_label_v2.txt", V2)
+    assert lp.NEW_PROMPT == ("photo_label_v2.txt", V2)
 
 
 def test_reads_26_labels_once_then_refuses(lab, capsys):
@@ -115,7 +117,7 @@ def test_read_stops_before_calling(lab, monkeypatch, break_it, says):
     elif break_it == "code":
         (lab.repo / "measure" / "new.py").write_text("", encoding="utf-8")
     elif break_it == "prompt":
-        monkeypatch.setattr(lp, "PROMPT", ("photo_label_v1.txt", "0" * 64))
+        monkeypatch.setitem(PROMPTS, "label", ("photo_label_v1.txt", "8177816297a37a7e4361cdb549458e3a5e457871efc9a75b396116d15f1f49fb"))
     elif break_it == "ledger":
         pc.REPORT.write_text(RULE, encoding="utf-8")
     elif break_it == "photo":
