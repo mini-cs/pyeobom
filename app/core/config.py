@@ -38,6 +38,11 @@ class Settings:
     reask_reasoning_effort: str = "low"  # 결정기록 048에서 고정하고 잰 값. 비워 두면 low
     reask_timeout_s: float = 8.0
     reask_max_output_tokens: int = 1000  # 추론 토큰 포함(low까지 담게)
+    photo_model: str = ""  # 사진으로 묻기(v4.2) 모델. 비면 꺼짐. 답변 모델과 따로 고정
+    photo_kinds: tuple[str, ...] = ()  # 켤 것: label(라벨) · display(표시창)
+    photo_reasoning_effort: str = "low"
+    photo_timeout_s: float = 15.0
+    photo_max_output_tokens: int = 1000  # 추론 토큰 포함
     # 2차 요청 흐름(Task 5). 화면에 내려가는 것은 supabase_url·supabase_anon_key 둘뿐(/api/public-config)
     supabase_url: str = ""
     supabase_anon_key: str = ""  # 공개 키(sb_publishable_…)
@@ -57,6 +62,13 @@ def _search_bundle(env) -> str | None:
     if value is not None and value not in BUNDLE_EMBED:
         raise ValueError("SEARCH_BUNDLE 값을 알 수 없음")
     return value
+
+
+def _photo_kinds(env) -> tuple[str, ...]:
+    kinds = tuple(k.strip() for k in env("PHOTO_KINDS", "").split(",") if k.strip())
+    if not set(kinds) <= {"label", "display"}:
+        raise ValueError("PHOTO_KINDS에는 label과 display만 쓸 수 있음")
+    return kinds
 
 
 @lru_cache
@@ -91,6 +103,11 @@ def get_settings() -> Settings:
         reask_reasoning_effort=env("REASK_REASONING_EFFORT") or "low",
         reask_timeout_s=float(env("REASK_TIMEOUT_S") or 8),
         reask_max_output_tokens=int(env("REASK_MAX_OUTPUT_TOKENS") or 1000),
+        photo_model=env("PHOTO_MODEL", ""),
+        photo_kinds=_photo_kinds(env),
+        photo_reasoning_effort=env("PHOTO_REASONING_EFFORT") or "low",
+        photo_timeout_s=float(env("PHOTO_TIMEOUT_S") or 15),
+        photo_max_output_tokens=int(env("PHOTO_MAX_OUTPUT_TOKENS") or 1000),
         supabase_url=env("SUPABASE_URL", ""),
         supabase_anon_key=env("SUPABASE_ANON_KEY", ""),
         supabase_service_key=env("SUPABASE_SERVICE_KEY", ""),
