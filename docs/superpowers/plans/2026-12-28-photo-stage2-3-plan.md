@@ -313,6 +313,8 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
 
 (이어 적음, 2026-12-29) 라벨이 기준을 못 넘어 (311)대로 표시창만 켠다(결정기록 053). 아래에는 라벨까지 켤 때의 글이 섞여 있으므로, 시작할 때 라벨에 해당하는 줄을 어떻게 할지 먼저 정한다.
 
+(이어 적음, 2026-12-29) 정한 것: 라벨은 확인용을 넘은 뒤에 켠다((317)). 그래서 이번에 켤 때는 처리방침(Step 1), 운영 설정과 README(Step 2), 미리보기(Step 3), 운영 확인(Step 5)에서 표시창에 해당하는 것만 하고, `PHOTO_KINDS`는 `display`만 넣는다. 화면 코드(Step 2-1)는 라벨까지 만들어 두고 꺼 둔다. 라벨 찍는 안내 화면((318), 설계 5-2)도 함께 만든다.
+
 **Files:**
 - Modify: `evaluation/run_config.py`(PRODUCTION · RECORDED에 `photo_model` · `photo_kinds` · `photo_reasoning_effort`), `tests/evaluation/test_run_config.py`, 테스트 격리(로컬 `.env` 값이 섞이지 않게), `.env.example`, `README.md`(설정 예시, 기능 소개, 켠 뒤 달라지는 한계 문장), `public/privacy.html`, `tests/web/privacy_v3.txt`
 
@@ -324,7 +326,9 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
   - 이 문장들이 그날의 OpenAI 공식 문서와 맞는지 채팅 Claude가 다시 확인한다
 - [ ] **Step 2:** 운영 설정과 그 테스트, README, `.env.example`. 새 눈 검토 → PR
   - (이어 적음, 2026-12-29) 아래 Step 2-1을 이 검토와 PR보다 먼저 끝낸다
-- [ ] **Step 2-1: 횟수 제한 화면.** (이어 적음, 2026-12-29) 사용자 결정 (315)
+- [x] **Step 2-1: 횟수 제한 화면.** (이어 적음, 2026-12-29) 사용자 결정 (315)
+  - (끝남, 2026-12-29) 브랜치 `feat/photo-limit-label`. 라벨 찍는 안내 화면((318))도 함께 만들었다. 사진 기능은 꺼진 채다
+  - (이어 적음, 2026-12-29) 적힌 것에 더한 것: 잠기기 전에 연 사진 고르기에서 잠긴 뒤에 사진을 고르면 보내지 않고 바로 횟수 제한 상자를 보인다. 기기 시계를 뒤로 돌려도 남은 시간은 10분을 넘지 않는다
   - **고칠 파일:** `public/js/photo.js`, `public/app.js`, `public/index.html`, `public/styles.css`. 테스트: `tests/web/js/photo.test.mjs`, `tests/web/test_ui_photo_label.py`, `tests/web/test_ui_photo_display.py`(chromium과 webkit)
   - **잠그는 때:** 사진 요청이 429를 받은 뒤에만 잠근다. 이 브라우저의 기록만 보고 미리 막지 않는다. 라벨과 표시창은 같은 주소라 횟수를 함께 세므로 잠금도 함께 한다
   - **남은 시간:** 429에 `Retry-After`가 있고 1초 이상 600초 이하의 정수면 그 값이다. 없거나 다르면 사진 요청에 429가 아닌 답을 받은 시각 가운데 최근 10분 것을 본다. 다섯 개 이상이면 뒤에서 다섯 번째 시각에 10분을 더한 때, 다섯 개보다 적으면 429를 받은 때에 10분을 더한 때다. 분으로 올림하고 가장 작은 값은 1분이다. 시각은 메모리에만 두고 기기에 저장하거나 서버에 보내지 않는다
@@ -339,6 +343,7 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
 - [ ] **Step 4: 횟수 제한.** 사용자가 Vercel 방화벽에 규칙 하나를 만든다: 주소가 `/api/ask`로 시작, 같은 IP에서 10분에 60번을 넘으면 429(단계별 안내는 채팅 Claude가 준다). 로컬이 아닌 곳을 재는 측정은 간격을 둔다
   - (바로잡음, 2026-12-29) 결정 (314)로 규칙은 이렇다: 주소가 `/api/ask/photo`와 같음, 같은 IP에서 600초에 5번을 넘으면 429. 글 질문과 되묻기는 제한하지 않는다. 간격을 두는 것은 사진 읽기를 배포된 주소로 잴 때만이다
   - (이어 적음, 2026-12-29) 규칙을 켠 뒤 여섯 번째 요청의 응답에 `Retry-After` 머리글이 있는지 보고 적는다. 채팅 Claude가 본 Vercel 공식 문서에는 이 머리글 이야기가 없었다
+  - (바로잡음, 2026-12-29) 규칙의 주소는 `/api/ask/photo`와 "같음"이 아니라 `/api/ask/photo`로 "시작"으로 한다. 라벨과 표시창은 주소 뒤에 `?kind=`가 붙는데, 물음표 뒤가 경로에 드는지를 Vercel 공식 문서에서 찾지 못했기 때문이다. 규칙을 켠 뒤 `?kind=display`로도 걸리는지 본다
 - [ ] **Step 5:** 사용자가 운영에 변수를 넣고 병합한다 → 배포 커밋 확인 → 운영에서 라벨 1장 · 표시창 1장 확인, `/api/public-config`의 `photo` 확인, 처리방침 시행일 확인. 문제가 있으면 `PHOTO_MODEL`을 비워 끈다
   - (이어 적음, 2026-12-29) `PHOTO_KINDS`에 `label` · `display` 말고 다른 글을 넣으면 `/api/ask`와 `/api/public-config`가 500이 된다. `/api/health`는 200이라 알 수 없으므로, 미리보기와 운영 모두 값을 넣은 뒤 `/api/public-config`를 꼭 본다
 

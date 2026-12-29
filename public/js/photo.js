@@ -2,13 +2,25 @@
 const MAX_SIDE = 1024;  // 결정기록 052
 const MAX_BYTES = 2 * 1024 * 1024;  // 서버 상한(app/photo/routes.py)
 export const BUSY = "잠깐 뒤에 다시 시도해 주세요";  // 횟수 제한(429). 방화벽이 막은 답은 JSON이 아니라 안내 글이 없다
+const LIMIT = 5;  // 사진은 10분에 5번까지(계획 Task 8 Step 2-1)
+const LIMIT_MS = 10 * 60_000;
+let answered = [];  // 429가 아닌 답을 받은 시각(마지막 5개). 메모리에만 둔다
 const MESSAGES = {
   open: "이 사진은 열 수 없어요. 다른 사진을 골라 주세요",
   busy: BUSY,
   failed: "일시적인 문제가 생겼어요. 잠시 후 다시 시도해 주세요",
 };
 
-// reason: open(다른 사진이 필요함) · busy(횟수 제한) · failed(그 밖. 같은 사진으로 다시 해 볼 수 있음)
+// 다시 읽을 수 있는 시각. Retry-After가 1 ~ 600의 정수가 아니면 받은 답의 시각(times)으로 정한다
+export function unlockTime(retryAfter, times, now) {
+  const seconds = /^\d{1,3}$/.test(retryAfter ?? "") ? Number(retryAfter) : 0;
+  if (seconds >= 1 && seconds <= 600) return now + seconds * 1000;
+  return (times.filter((t) => t > now - LIMIT_MS).at(-LIMIT) ?? now) + LIMIT_MS;
+}
+
+export const minutesLeft = (until, now) => Math.max(1, Math.ceil((until - now) / 60_000));
+
+// reason: open(다른 사진이 필요함) · busy(횟수 제한. until은 풀리는 시각) · failed(그 밖. 같은 사진으로 다시 해 볼 수 있음)
 export class PhotoError extends Error {
   constructor(reason, message) {
     super(message || MESSAGES[reason]);
@@ -61,9 +73,10 @@ export async function sendPhoto(blob, { kind, modelId, signal }) {
   let data = null;
   try {
     res = await fetch(`/api/ask/photo?${query}`, { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob, signal });
+    if (res.status !== 429) answered = [...answered, Date.now()].slice(-LIMIT);
     data = await res.json();
   } catch { /* 연결이 끊겼거나 JSON이 아닌 답(횟수 제한의 429 등)은 아래에서 */ }
-  if (res?.status === 429) throw new PhotoError("busy");
+  if (res?.status === 429) throw Object.assign(new PhotoError("busy"), { until: unlockTime(res.headers.get("Retry-After"), answered, Date.now()) });
   if (res?.ok && data?.status) return data;
   throw new PhotoError(res?.status >= 400 && res.status < 500 ? "open" : "failed", data?.message);
 }

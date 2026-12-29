@@ -75,6 +75,7 @@ class PhotoLab:
         self.reply = (200, {"kind": "label", "status": "unreadable", "model_id": None, "text": None})  # 글이면 HTML로 답한다
         self.ask_reply = lambda body: (504, {"error_code": "AI_TIMEOUT", "message": "가짜 오류입니다(테스트)"})
         self.terms_reply = (200, {"terms": []})
+        self.headers = {}  # 사진 답에 더할 머리글(Retry-After 등)
         self.go = threading.Event()  # 지우면 사진 답을 붙잡아 둔다
         self.go.set()
         lab = self
@@ -83,7 +84,7 @@ class PhotoLab:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 lab.photos.append({"path": self.path, "type": self.headers["Content-Type"], "body": body})
-                status, answer = lab.reply
+                (status, answer), headers = lab.reply, dict(lab.headers)
                 lab.go.wait(20)
                 html = isinstance(answer, str)
                 data = (answer if html else json.dumps(answer, ensure_ascii=False)).encode()
@@ -91,6 +92,8 @@ class PhotoLab:
                     self.send_response(status)
                     self.send_header("Content-Type", "text/html" if html else "application/json")
                     self.send_header("Content-Length", str(len(data)))
+                    for name, value in headers.items():
+                        self.send_header(name, value)
                     self.end_headers()
                     self.wfile.write(data)
                 except ConnectionError:  # 화면이 요청을 그만둔 경우

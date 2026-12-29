@@ -6,7 +6,7 @@ import { wheelToScroll } from "./js/wheel.js";
 import { docLinks, evidenceLabel, groupCitations, offerText, warnings } from "./js/evidence.js";
 import { parentHash } from "./js/nav.js";
 import { mergePicked, replaceTurn, ro, searchedQuestion, withRo } from "./js/reask.js";
-import { BUSY, displayQuestion, sendPhoto, shrinkPhoto, typedQuestion } from "./js/photo.js";
+import { BUSY, displayQuestion, minutesLeft, PhotoError, sendPhoto, shrinkPhoto, typedQuestion } from "./js/photo.js";
 import {
   findExistingModel, hasSavedLogin, LOGIN_REQUIRED, requestErrorMessage, requestRow, requestView, sortRequests, summarizeRequests,
   UNAVAILABLE, validateRequest,
@@ -227,27 +227,109 @@ window.addEventListener("resize", () => { if (!ui.tiles.closest(".screen").hidde
 
 // ── 사진으로 묻기(v4.2). 읽은 결과는 메모리에만 두고 저장하지 않는다 ──
 const PHOTO = {
-  loading: "글자를 읽고 있어요", retake: "다시 찍기", retry: "다시 시도", pick: "직접 고르기",
+  loading: "글자를 읽고 있어요", retake: "다시 찍기", retry: "다시 시도", pick: "직접 고르기", take: "사진 찍기",
+  guide: "라벨을 가까이에서 찍어 주세요", guideNote: "제조번호는 가리고 찍어도 돼요",
+  blurry: "라벨이 작거나 흐리면 읽기 어려워요. 더 가까이에서 다시 찍어 주세요",
   read: "이렇게 읽었어요", unlisted: "설명서 목록에 없는 글자예요", unreadable: "글자를 읽지 못했어요",
   edit: "고치기", write: "직접 적기", editTitle: "읽은 글자 고치기", field: "표시창에 보이는 글자", blank: "글자를 적어 주세요",
+  rule: "사진은 10분에 5번까지 읽을 수 있어요", unlocked: "이제 사진을 읽을 수 있어요",
 };
 const PHOTO_WAIT_MS = 30_000;  // 서버의 읽기 제한 15초에 느린 휴대폰 인터넷으로 올리는 시간을 더함
 
 const photoOn = async (kind) => (await publicConfig()).photo?.includes(kind) === true;
 
-// 줄여서 보내고 답을 받는다. stop.abort()면 멈춘다. onShrunk에는 보낼 사진을 준다
+// 횟수 제한(계획 Task 8 Step 2-1): 사진 요청이 429를 받으면 라벨과 표시창을 함께 잠근다. 시각은 메모리에만 둔다
+let photoUntil = 0;  // 풀리는 시각. 0이면 잠기지 않음
+let photoTimer = 0;
+
+function lockPhoto(until) {
+  photoUntil = until;
+  tickPhoto();
+}
+
+// 1분마다 숫자를 바꾸고, 시간이 되면 푼다
+function tickPhoto() {
+  clearTimeout(photoTimer);
+  photoUntil = Math.min(photoUntil, Date.now() + 10 * 60_000);  // 기기 시계가 뒤로 가도 10분을 넘기지 않는다
+  const left = photoUntil - Date.now();
+  if (left > 0) photoTimer = setTimeout(tickPhoto, left % 60_000 || 60_000);
+  else photoUntil = 0;
+  drawPhotoLock();
+}
+
+function photoLocked() {
+  if (photoUntil && Date.now() >= photoUntil) tickPhoto();  // 꺼진 화면에서는 타이머가 늦을 수 있다
+  return photoUntil > 0;
+}
+
+document.addEventListener("visibilitychange", () => { if (photoUntil) tickPhoto(); });
+
+function drawPhotoLock() {
+  const locked = photoUntil > 0;
+  const wait = `늦어도 ${minutesLeft(photoUntil, Date.now())}분 뒤에`;
+  for (const button of [ui.camera, label.open]) button.setAttribute("aria-disabled", locked);
+  ui.camera.setAttribute("aria-label", locked ? `${CAMERA_NAME}, ${wait} 다시 찍을 수 있어요` : CAMERA_NAME);
+  ui.camera.replaceChildren(icon("camera"), ...(locked ? [el("span", null, `${minutesLeft(photoUntil, Date.now())}분`)] : []));
+  label.open.querySelector(".card-meta").textContent = locked ? `${wait} 다시 찍을 수 있어요. 10분에 5번까지 읽을 수 있어요` : CARD_META;
+  display.why.textContent = `사진은 ${wait} 다시 찍을 수 있어요. 10분에 5번까지 읽을 수 있어요`;
+  if (!locked) display.why.hidden = true;
+  const chatHidden = ui.camera.closest(".screen").hidden;
+  if (!chatHidden) updateCounter();  // 숫자만큼 입력창이 좁아져 높이를 다시 잰다
+  label.drawLimit?.();
+  display.drawLimit?.();
+  if (locked) return;
+  if (!chatHidden && !ui.camera.hidden) ui.status.textContent = PHOTO.unlocked;
+  if (!label.area.closest(".screen").hidden) label.status.textContent = PHOTO.unlocked;
+}
+
+// 횟수 제한 상자. 숫자가 바뀌거나 풀리면 그 자리에서 글과 버튼만 바꾼다(포커스가 남게)
+function limitBox(area, manual, again) {
+  const title = el("p", "reask-title");
+  const note = el("p", "photo-note", PHOTO.rule);
+  note.id = `${area.file.id}-rule`;
+  const retry = photoButton(PHOTO.retry, again, true);
+  const box = photoBox("", ...(area === display ? [photoRow(shot.img, title, note)] : [title, note]), photoActions(manual, retry));
+  area.drawLimit = () => {
+    const locked = photoUntil > 0;
+    title.textContent = locked ? `늦어도 ${minutesLeft(photoUntil, Date.now())}분 뒤에 읽을 수 있어요` : PHOTO.unlocked;
+    box.setAttribute("aria-label", title.textContent);
+    if (locked) box.setAttribute("aria-describedby", note.id);
+    else box.removeAttribute("aria-describedby");
+    note.hidden = !locked;
+    retry.hidden = locked;
+    manual.classList.toggle("pill-white", !locked);
+  };
+  area.drawLimit();
+  return box;
+}
+
+// 줄여서 보내고 답을 받는다. stop.abort()면 멈춘다. onShrunk에는 보낼 사진을 준다. 잠긴 동안에는 보내지 않는다
 async function readPhoto(file, stop, options, onShrunk = () => {}) {
   const blob = await shrinkPhoto(file);
   onShrunk(blob);
+  if (photoLocked()) throw new PhotoError("busy");
   const timer = setTimeout(() => stop.abort(), PHOTO_WAIT_MS);
   try {
     return await sendPhoto(blob, { ...options, signal: stop.signal });
+  } catch (e) {
+    if (e.until) lockPhoto(e.until);
+    throw e;
   } finally {
     clearTimeout(timer);
   }
 }
 
 function openPicker(input) {
+  if (photoLocked()) {  // 고르기를 열지 않고 까닭을 보인다. 라벨은 까닭이 카드에 적혀 있다
+    if (input === display.file) {
+      display.why.hidden = false;
+      ui.status.textContent = display.why.textContent;
+    } else {
+      resetLabel();
+      label.open.focus();
+    }
+    return;
+  }
   input.value = "";  // 같은 사진을 다시 골라도 change가 오게
   input.click();
 }
@@ -280,6 +362,24 @@ function photoBox(title, ...content) {
   return box;
 }
 
+// 줄여서 보낸 그 사진. 상자를 버릴 때 주소를 풀어 준다. 사진이 그려져 상자가 커진 뒤에 자리를 다시 맞춘다(입력창에 가리지 않게)
+function photoThumb(blob, slot) {
+  const img = el("img", "photo-thumb");
+  img.alt = "고른 사진";
+  img.addEventListener("load", () => slot.firstChild?.scrollIntoView({ block: "nearest" }));
+  img.src = URL.createObjectURL(blob);
+  return img;
+}
+
+function photoRow(img, ...text) {
+  const row = el("div", "photo-row");
+  if (img) row.append(img);
+  const side = el("div", "photo-text");
+  side.append(...text);
+  row.append(side);
+  return row;
+}
+
 // 그 자리에 있던 포커스만 상자로 옮긴다(제목이 읽힌다). 그사이 다른 곳을 쓰고 있으면 옮기지 않고 알림 칸으로만 알린다
 function announceBox(box, areas, status) {
   const active = document.activeElement;
@@ -294,12 +394,17 @@ const label = {
   area: $("photo-label"), start: $("photo-label-start"), open: $("photo-label-open"),
   file: $("photo-label-file"), box: $("photo-label-box"), status: $("photo-label-status"),
 };
+const CARD_META = label.open.querySelector(".card-meta").textContent;
+let labelImg = null;  // 못 읽었을 때 상자에 보이는 사진
 let labelStop = null;  // 읽는 중인 요청. 바뀌었으면 늦게 온 답을 버린다
 let requestedName = "";  // 라벨에서 읽은 아직 없는 모델명. 요청 화면을 열 때 한 번 쓴다(주소에는 넣지 않는다)
 
 function resetLabel() {
   labelStop?.abort();
   labelStop = null;
+  label.drawLimit = null;
+  if (labelImg) URL.revokeObjectURL(labelImg.src);
+  labelImg = null;
   label.box.replaceChildren();
   label.status.textContent = "";
   label.start.hidden = false;
@@ -309,7 +414,26 @@ async function showLabelCard() {
   label.area.hidden = !(await photoOn("label"));
 }
 
-function labelView({ status, text, model_id: modelId }) {
+// 카드 자리에 상자를 놓는다. 상자에 포커스가 가면 안내 글도 읽히게 잇는다
+function placeLabel(title, buttons, note, { img, example } = {}) {
+  const text = [el("p", "reask-title", title)];
+  if (example) text.push(example);
+  if (note) text.push(Object.assign(el("p", "photo-note", note), { id: "photo-label-note" }));
+  const box = photoBox(title, ...(img ? [photoRow(img, ...text)] : text), photoActions(...buttons));
+  if (note) box.setAttribute("aria-describedby", "photo-label-note");
+  label.box.replaceChildren(box);
+  announceBox(box, [label.area], label.status);
+}
+
+function showGuide() {
+  if (photoLocked()) return;  // 까닭은 카드에 적혀 있다
+  resetLabel();
+  label.start.hidden = true;
+  placeLabel(PHOTO.guide, [photoButton(PHOTO.pick, pickByHand), photoButton(PHOTO.take, () => openPicker(label.file), true)],
+    PHOTO.guideNote, { example: $("photo-example").content.firstElementChild.cloneNode(true) });
+}
+
+function labelView({ status, text, model_id: modelId }, sent) {
   const retake = photoButton(PHOTO.retake, () => openPicker(label.file));
   const pick = photoButton(PHOTO.pick, pickByHand);
   if (status === "matched") {
@@ -324,7 +448,9 @@ function labelView({ status, text, model_id: modelId }) {
     return [`${text}는 아직 없어요`, [...kinds, retake], "가전 종류를 누르면 이 모델을 요청할 수 있어요"];
   }
   if (status === "choose") return ["모델을 하나로 정하지 못했어요", [pick]];
-  return ["모델명을 읽지 못했어요", [retake, pick]];
+  labelImg = photoThumb(sent, label.box);
+  retake.classList.remove("pill-white");
+  return ["모델명을 읽지 못했어요", [pick, retake], PHOTO.blurry, { img: labelImg }];
 }
 
 function pickByHand() {
@@ -338,32 +464,32 @@ async function readLabel(file) {
   label.start.hidden = true;
   label.box.replaceChildren(photoBox(PHOTO.loading, photoLoading()));
   label.status.textContent = PHOTO.loading;
-  let view;
+  let result = null;
+  let error = null;
+  let sent = null;
   try {
-    view = labelView(await readPhoto(file, stop, { kind: "label" }));
+    result = await readPhoto(file, stop, { kind: "label" }, (blob) => { sent = blob; });
   } catch (e) {
-    const again = e.reason === "open" ? photoButton(PHOTO.retake, () => openPicker(label.file)) : photoButton(PHOTO.retry, () => readLabel(file));
-    view = [e.message, [again, photoButton(PHOTO.pick, pickByHand)]];
+    error = e;
   }
   if (labelStop !== stop) return;  // 그사이 화면을 옮겼거나 다른 사진을 골랐으면 버린다
   labelStop = null;
-  const [title, buttons, note] = view;
-  const box = photoBox(title, el("p", "reask-title", title), photoActions(...buttons));
-  if (note) {  // 상자에 포커스가 가면 안내 글도 읽히게 잇는다
-    const line = el("p", "photo-note", note);
-    line.id = "photo-label-note";
-    box.firstChild.after(line);
-    box.setAttribute("aria-describedby", line.id);
+  if (result) return placeLabel(...labelView(result, sent));
+  const pick = photoButton(PHOTO.pick, pickByHand);
+  if (error.reason === "busy") {
+    label.box.replaceChildren(limitBox(label, pick, () => readLabel(file)));
+    return announceBox(label.box.firstChild, [label.area], label.status);
   }
-  label.box.replaceChildren(box);
-  announceBox(box, [label.area], label.status);
+  const again = error.reason === "open" ? photoButton(PHOTO.retake, () => openPicker(label.file)) : photoButton(PHOTO.retry, () => readLabel(file));
+  placeLabel(error.message, [again, pick]);
 }
 
-label.open.addEventListener("click", () => openPicker(label.file));
+label.open.addEventListener("click", showGuide);
 label.file.addEventListener("change", () => { if (label.file.files[0]) readLabel(label.file.files[0]); });
 
 // 표시창 사진으로 묻기(설계 5-3): 대화 아래 상자 하나. 대화를 바꾸거나 질문을 보내면 버린다
-const display = { file: $("photo-display-file"), slot: $("photo-display-box") };
+const display = { file: $("photo-display-file"), slot: $("photo-display-box"), why: $("photo-limit-note") };
+const CAMERA_NAME = ui.camera.getAttribute("aria-label");
 let shot = null;  // 지금 상자의 { stop, img(고른 사진) }. 바뀌었으면 늦게 온 답을 버린다
 
 async function showCamera(model) {
@@ -376,27 +502,21 @@ async function showCamera(model) {
 }
 
 function clearShot() {
+  display.why.hidden = true;
   if (!shot) return;
   shot.stop.abort();
   if (shot.img) URL.revokeObjectURL(shot.img.src);
   shot = null;
+  display.drawLimit = null;
   display.slot.replaceChildren();
   display.slot.hidden = true;
   ui.status.textContent = "";
   ui.suggestions.hidden = chat.entries.length > 0;
 }
 
-function photoRow(...text) {
-  const row = el("div", "photo-row");
-  if (shot.img) row.append(shot.img);
-  const side = el("div", "photo-text");
-  side.append(...text);
-  row.append(side);
-  return row;
-}
+const showShot = (title, ...content) => placeShot(photoBox(title, ...content));
 
-function showShot(title, ...content) {
-  const box = photoBox(title, ...content);
+function placeShot(box) {
   display.slot.replaceChildren(box);
   announceBox(box, [display.slot, ui.camera], ui.status);
 }
@@ -412,13 +532,13 @@ function showRead({ status, text }) {
   const sentence = status === "sentence";
   const lines = [el("p", "photo-note", PHOTO.read), el("p", sentence ? "photo-read is-sentence" : "photo-read", text)];
   if (status === "unlisted") lines.push(el("p", "photo-note", PHOTO.unlisted));
-  showShot(`${PHOTO.read} ${text}`, photoRow(...lines), photoActions(
+  showShot(`${PHOTO.read} ${text}`, photoRow(shot.img, ...lines), photoActions(
     photoButton(PHOTO.edit, () => editShot(text)),
     photoButton(sentence ? "이 문장으로 찾기" : `${text}로 찾기`, () => askShot(displayQuestion(text, sentence ? "sentence" : "code")), true)));
 }
 
 function showShotFailure(message, again) {
-  showShot(message, photoRow(el("p", "reask-title", message)), photoActions(again, photoButton(PHOTO.write, () => editShot(""))));
+  showShot(message, photoRow(shot.img, el("p", "reask-title", message)), photoActions(again, photoButton(PHOTO.write, () => editShot(""))));
 }
 
 function editShot(text) {
@@ -433,7 +553,7 @@ function editShot(text) {
   error.hidden = true;
   const find = el("button", "pill", "찾기");
   const form = el("form", "photo-form");
-  form.append(photoRow(caption, input), error, photoActions(find));
+  form.append(photoRow(shot.img, caption, input), error, photoActions(find));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const question = typedQuestion(input.value);
@@ -448,7 +568,7 @@ function editShot(text) {
 async function readDisplay(file) {
   clearShot();
   const mine = shot = { stop: new AbortController(), img: null };
-  const drawLoading = () => display.slot.replaceChildren(photoBox(PHOTO.loading, photoRow(photoLoading())));
+  const drawLoading = () => display.slot.replaceChildren(photoBox(PHOTO.loading, photoRow(mine.img, photoLoading())));
   drawLoading();
   display.slot.hidden = false;
   display.slot.scrollIntoView({ block: "nearest" });
@@ -459,18 +579,15 @@ async function readDisplay(file) {
   try {
     result = await readPhoto(file, mine.stop, { kind: "display", modelId: chat.model.id }, (blob) => {
       if (shot !== mine) return;
-      mine.img = el("img", "photo-thumb");
-      mine.img.alt = "고른 사진";
-      // 사진이 그려져 상자가 커진 뒤에 자리를 다시 맞춘다(긴 대화에서 입력창에 가리지 않게)
-      mine.img.addEventListener("load", () => display.slot.firstChild?.scrollIntoView({ block: "nearest" }));
-      mine.img.src = URL.createObjectURL(blob);
+      mine.img = photoThumb(blob, display.slot);
       drawLoading();
     });
   } catch (e) {
     error = e;
   }
   if (shot !== mine) return;  // 그사이 대화를 바꿨거나 질문을 보냈으면 버린다
-  if (error) showShotFailure(error.message, error.reason === "open" ? retakeShot() : photoButton(PHOTO.retry, () => readDisplay(file)));
+  if (error?.reason === "busy") placeShot(limitBox(display, photoButton(PHOTO.write, () => editShot("")), () => readDisplay(file)));
+  else if (error) showShotFailure(error.message, error.reason === "open" ? retakeShot() : photoButton(PHOTO.retry, () => readDisplay(file)));
   else if (result.status === "unreadable") showShotFailure(PHOTO.unreadable, retakeShot());
   else showRead(result);
 }

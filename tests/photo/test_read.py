@@ -43,6 +43,10 @@ def test_prompt_files_are_fixed(what):
     assert prompt_sha256(what) == PROMPTS[what][1]
 
 
+def test_label_prompt_is_v1():  # 새 판(v2)은 연습 기준 (319)를 못 넘어 쓰지 않는다. v2 파일은 그 결과의 기록으로만 둔다
+    assert PROMPTS["label"] == ("photo_label_v1.txt", "8177816297a37a7e4361cdb549458e3a5e457871efc9a75b396116d15f1f49fb")
+
+
 @pytest.mark.parametrize("what,effort", [("display", "none"), ("label", "low")])
 def test_request_shape(monkeypatch, what, effort):
     client, made = FakeClient("{}"), []

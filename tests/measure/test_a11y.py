@@ -28,6 +28,7 @@ def test_states_are_plan_condition_4_list():
     # 2026-11-27 2차 Task 11 ① 내 요청: 첫 화면 요약 줄 1개, #requests 목록 1개(로컬 전용)를 맨 뒤에 덧붙인다
     # 2026-12-27 되묻기(v4.1 Task 3): 못 찾은 답 아래에 새 상자가 생겨 찾는 동안·묻기·고른 뒤·아니에요 뒤 4개를 맨 뒤에 덧붙인다
     # 2026-12-29 사진으로 묻기(v4.2 Task 5): 라벨 8개, 표시창 7개를 맨 뒤에 덧붙인다
+    # 2026-12-29 라벨 찍는 안내와 횟수 제한 화면: 라벨 3개, 표시창 4개를 맨 뒤에 덧붙인다
     assert list(STATES) == [
         "landing-empty", "landing-recent", "category", "model-washer", "model-aircon",
         "chat-empty", "chat-loading", "chat-answer", "chat-followup", "chat-not-found", "chat-other-brand",
@@ -42,6 +43,8 @@ def test_states_are_plan_condition_4_list():
         "photo-label-unreadable", "photo-label-broken", "photo-label-busy",
         "photo-display-camera", "photo-display-loading", "photo-display-listed", "photo-display-unlisted", "photo-display-sentence",
         "photo-display-unreadable", "photo-display-edit",
+        "photo-label-guide", "photo-label-locked", "photo-label-unlocked",
+        "photo-display-busy", "photo-display-locked", "photo-display-locked-why", "photo-display-unlocked",
     ]
 
 
@@ -102,6 +105,19 @@ def test_photo_intercepted_in_every_state():  # 사진이 실제 AI로 가지 �
             assert state not in LOCAL_ONLY
             context.routes["**/api/public-config"](route)
             assert route.sent["json"]["photo"] == ["label", "display"]
+
+
+def test_photo_limit_states_get_429_with_time():
+    from measure.a11y import route_photo
+    limited = {"photo-label-busy", "photo-label-locked", "photo-label-unlocked",
+               "photo-display-busy", "photo-display-locked", "photo-display-locked-why", "photo-display-unlocked"}
+    for state in STATES:
+        context, route = _Context(), _Route()
+        route_photo(context, state, [])
+        context.routes["**/api/ask/photo?*"](route)
+        assert (bool(route.sent) and route.sent.get("status") == 429) == (state in limited), state
+        if state in limited:
+            assert route.sent["headers"] == {"Retry-After": "420"}
 
 
 def test_summarize_adds_incomplete_count_and_rules():
