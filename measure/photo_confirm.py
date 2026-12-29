@@ -154,9 +154,12 @@ def _photos(kind: str) -> list[dict]:
     return items[kind]["photos"]
 
 
-def _rows(kind: str) -> list[dict]:
-    path = OUT / f"{kind}.jsonl"
+def read_rows(path: Path) -> list[dict]:
     return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+
+def _rows(kind: str) -> list[dict]:
+    return read_rows(OUT / f"{kind}.jsonl")
 
 
 def _spent(kind: str) -> float:
@@ -180,26 +183,34 @@ def read(kind: str, estimate_usd: float | None) -> None:
     if set(paths) <= set(final_rows(_rows(kind))):
         raise SystemExit(f"{kind}: 이미 다 읽었으므로 다시 읽지 않음")
     _check_ledger(estimate_usd)
+    read_photos(kind, paths, OUT / f"{kind}.jsonl")
+
+
+def read_photos(kind: str, paths: dict, path: Path, total_usd: float = float("inf")) -> None:
+    """사진 {번호: 자리}를 한 장에 한 번 읽어 path에 한 줄씩 덧붙인다. 첫 사진의 값이나 모두의 값(total_usd)이 넘으면 멈춘다."""
     load_env()
-    client, path, limit = _client(SMALL_TOOL), OUT / f"{kind}.jsonl", PHOTO_LIMITS[SMALL_TOOL]
+    client, limit = _client(SMALL_TOOL), PHOTO_LIMITS[SMALL_TOOL]
     try:
         for fails in (0, 1):  # 두 번째는 앞에서 실패한 사진만(비교 때와 같음)
-            done, failed = final_rows(_rows(kind)), Counter(r["id"] for r in _rows(kind) if "failed" in r)
+            done, failed = final_rows(read_rows(path)), Counter(r["id"] for r in read_rows(path) if "failed" in r)
             for no in [n for n in paths if n not in done and failed[n] == fails]:
                 try:
                     row = photo_api.read(SMALL_TOOL, kind, paths[no].read_bytes(), env=os.environ, client=client)
                 except PageApiError as e:
                     print(f"{no}번: {e}")
                     row = {"failed": e.kind}
-                first = not any("cost_usd" in r for r in _rows(kind))  # 오류 · 시간 초과에는 값이 없다
+                first = not any("cost_usd" in r for r in read_rows(path))  # 오류 · 시간 초과에는 값이 없다
                 with path.open("a", encoding="utf-8", newline="\n") as f:
                     f.write(json.dumps({"id": no} | row, ensure_ascii=False) + "\n")
                 if first and row.get("cost_usd", 0) > limit:
                     raise SystemExit(f"첫 사진 {row['cost_usd']:.7f}달러가 {limit}달러를 넘어 멈춤")
+                if (spent := sum(r.get("cost_usd", 0) for r in read_rows(path))) > total_usd:
+                    raise SystemExit(f"지금까지 {spent:.7f}달러가 예상 {total_usd:.4f}달러를 넘어 멈춤")
     finally:
         client.close()
-    models = sorted({str((r.get("detail") or {}).get("model")) for r in _rows(kind) if "ms" in r})
-    print(f"{kind}: 끝난 사진 {len(final_rows(_rows(kind)))}장, 비용 {_spent(kind):.7f}달러, 모델 {models}, 읽은 글 SHA-256 {_sha(path.read_bytes())}")
+    rows = read_rows(path)
+    models = sorted({str((r.get("detail") or {}).get("model")) for r in rows if "ms" in r})
+    print(f"{kind}: 끝난 사진 {len(final_rows(rows))}장, 비용 {sum(r.get('cost_usd', 0) for r in rows):.7f}달러, 모델 {models}, 읽은 글 SHA-256 {_sha(path.read_bytes())}")
 
 
 def _finished(kind: str) -> tuple[list[dict], dict[int, dict]]:

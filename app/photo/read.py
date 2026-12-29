@@ -16,7 +16,7 @@ from app.core.config import Settings
 log = logging.getLogger(__name__)
 PROMPT_DIR = Path(__file__).parent / "prompts"
 PROMPTS = {"display": ("photo_display_v1.txt", "f1dd3161b9e912758cb66c755afb131d4c4cab91291d3b22e5b9abee89d14b32"),
-           "label": ("photo_label_v1.txt", "8177816297a37a7e4361cdb549458e3a5e457871efc9a75b396116d15f1f49fb")}  # SHA-256(LF)
+           "label": ("photo_label_v2.txt", "ad679d1a962a1da910a98e909f3a525ab01ee7fc20410d649d277c84ef069c7a")}  # SHA-256(LF)
 MAX_CODE, MAX_SENTENCE, MAX_NAMES = 4, 40, 3
 
 SCHEMAS = {
