@@ -332,7 +332,7 @@ async function readLabel(file) {
   resetLabel();
   const stop = labelStop = new AbortController();
   label.start.hidden = true;
-  label.box.replaceChildren(photoLoading());
+  label.box.replaceChildren(photoBox(PHOTO.loading, photoLoading()));
   label.status.textContent = PHOTO.loading;
   let view;
   try {
@@ -354,7 +354,7 @@ label.file.addEventListener("change", () => { if (label.file.files[0]) readLabel
 
 // 표시창 사진으로 묻기(설계 5-3): 대화 아래 상자 하나. 대화를 바꾸거나 질문을 보내면 버린다
 const display = { file: $("photo-display-file"), slot: $("photo-display-box") };
-let shot = null;  // 지금 상자의 { stop, url(고른 사진) }. 바뀌었으면 늦게 온 답을 버린다
+let shot = null;  // 지금 상자의 { stop, img(고른 사진) }. 바뀌었으면 늦게 온 답을 버린다
 
 async function showCamera(model) {
   const washer = model.appliance === "washer";  // 에어컨 표시부에는 글자가 없다
@@ -368,7 +368,7 @@ async function showCamera(model) {
 function clearShot() {
   if (!shot) return;
   shot.stop.abort();
-  if (shot.url) URL.revokeObjectURL(shot.url);
+  if (shot.img) URL.revokeObjectURL(shot.img.src);
   shot = null;
   display.slot.replaceChildren();
   display.slot.hidden = true;
@@ -378,12 +378,7 @@ function clearShot() {
 
 function photoRow(...text) {
   const row = el("div", "photo-row");
-  if (shot.url) {
-    const img = el("img", "photo-thumb");
-    img.src = shot.url;
-    img.alt = "고른 사진";
-    row.append(img);
-  }
+  if (shot.img) row.append(shot.img);
   const side = el("div", "photo-text");
   side.append(...text);
   row.append(side);
@@ -440,7 +435,7 @@ function editShot(text) {
 
 async function readDisplay(file) {
   clearShot();
-  const mine = shot = { stop: new AbortController(), url: "" };
+  const mine = shot = { stop: new AbortController(), img: null };
   const drawLoading = () => display.slot.replaceChildren(photoBox(PHOTO.loading, photoRow(photoLoading())));
   drawLoading();
   display.slot.hidden = false;
@@ -452,7 +447,11 @@ async function readDisplay(file) {
   try {
     result = await readPhoto(file, mine.stop, { kind: "display", modelId: chat.model.id }, (blob) => {
       if (shot !== mine) return;
-      mine.url = URL.createObjectURL(blob);
+      mine.img = el("img", "photo-thumb");
+      mine.img.alt = "고른 사진";
+      // 사진이 그려져 상자가 커진 뒤에 자리를 다시 맞춘다(긴 대화에서 입력창에 가리지 않게)
+      mine.img.addEventListener("load", () => display.slot.firstChild?.scrollIntoView({ block: "nearest" }));
+      mine.img.src = URL.createObjectURL(blob);
       drawLoading();
     });
   } catch (e) {
