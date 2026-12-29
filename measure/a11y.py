@@ -82,7 +82,17 @@ STATES = {
     "photo-display-sentence": ["chat", "photo-display:read"],
     "photo-display-unreadable": ["chat", "photo-display:read"],
     "photo-display-edit": ["chat", "photo-display:read", "photo-edit"],
+    # 2026-12-29 라벨 찍는 안내와 횟수 제한 화면(계획 Task 8 Step 2-1, 사용자 결정 (318))
+    "photo-label-guide": ["category", "photo-label", "photo-guide"],
+    "photo-label-locked": ["category", "photo-label:read", "photo-pick"],
+    "photo-label-unlocked": ["category", "photo-clock", "photo-label:read", "photo-unlock"],
+    "photo-display-busy": ["chat", "photo-display:read"],
+    "photo-display-locked": ["chat", "photo-display:read", "photo-ask"],
+    "photo-display-locked-why": ["chat", "photo-display:read", "photo-ask", "photo-why"],
+    "photo-display-unlocked": ["chat", "photo-clock", "photo-display:read", "photo-unlock"],
 }
+PHOTO_LIMITED = {"photo-label-busy", "photo-label-locked", "photo-label-unlocked",
+                 "photo-display-busy", "photo-display-locked", "photo-display-locked-why", "photo-display-unlocked"}
 # 사진 주소의 가짜 답(모델명과 글자는 지어낸 것). 없는 상태는 못 읽음
 PHOTO_REPLIES = {
     "photo-label-matched": {"status": "matched", "model_id": "washer-lg-fx25", "text": "AB12TEST"},
@@ -192,8 +202,9 @@ def route_photo(context, state: str, held: list) -> None:
     """사진 읽기도 모든 상태에서 가로챈다. 사진 상태만 켜진 설정을 받는다."""
     if state in ("photo-label-loading", "photo-display-loading"):
         context.route("**/api/ask/photo?*", lambda route: held.append(route))
-    elif state == "photo-label-busy":  # 방화벽의 횟수 제한은 JSON이 아니다
-        context.route("**/api/ask/photo?*", lambda route: route.fulfill(status=429, content_type="text/html", body="<html></html>"))
+    elif state in PHOTO_LIMITED:  # 방화벽의 횟수 제한은 JSON이 아니다
+        context.route("**/api/ask/photo?*", lambda route: route.fulfill(
+            status=429, headers={"Retry-After": "420"}, content_type="text/html", body="<html></html>"))
     else:
         reply = PHOTO_REPLIES.get(state, {"status": "unreadable", "text": None})
         context.route("**/api/ask/photo?*", lambda route: route.fulfill(json=reply))
@@ -276,6 +287,26 @@ def _prepare(page, base, steps, replies):
         elif action == "photo-edit":
             page.get_by_role("button", name="고치기").click()
             page.locator("#photo-display-text").wait_for()
+        elif action == "photo-guide":
+            page.locator("#photo-label-open").click()
+            page.locator("#photo-label-box .photo-example").wait_for()
+        elif action == "photo-pick":
+            page.get_by_role("button", name="직접 고르기").click()
+            page.locator('#photo-label-open[aria-disabled="true"]').wait_for()
+        elif action == "photo-ask":   # 직접 적어 물은 뒤: 상자는 없고 카메라만 잠겨 있다
+            replies.append("found")
+            page.get_by_role("button", name="직접 적기").click()
+            page.fill("#photo-display-text", "5C")
+            page.get_by_role("button", name="찾기", exact=True).click()
+            page.locator(".turn .answer").wait_for()
+        elif action == "photo-why":
+            page.locator("#photo-display-open").click(force=True)   # 잠긴 버튼
+            page.locator("#photo-limit-note").wait_for()
+        elif action == "photo-clock":
+            page.clock.install()
+        elif action == "photo-unlock":
+            page.clock.fast_forward(7 * 60_000)
+            page.get_by_role("button", name="다시 시도").wait_for()
         elif action == "nomodel":
             page.get_by_role("button", name="내 모델이 없어요").click()
             page.locator("#login-email").wait_for()
