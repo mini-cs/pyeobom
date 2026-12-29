@@ -92,6 +92,7 @@
 
 - [x] **Step 1:** 받은 파일의 SHA-256을 지시 블록의 값과 견준다. 다르면 멈춘다. `practice.zip`은 `measure/out/photo_read/practice/`에 풀고, 푼 그림 50장의 SHA-256이 `practice.json`과 같은지도 본다
 - [x] **Step 2:** `practice.json`과 `confirm.json`을 `measure/photo_items.json` 하나로 합친다. `confirm.json`의 `sha256`은 화면에 띄운 그림의 값이라 `source_sha256`으로 이름을 바꿔 두고, 찍은 사진의 `sha256`은 Task 7에서 채우므로 `null`로 둔다. 종류가 문장인 것의 정답 글은 저장소에 넣지 않으려고 `null`로 둔다. 세는 코드는 git 밖의 `practice.json` · `confirm.json`을 읽고, 두 파일의 SHA-256을 리포트에 적은 값과 견준다
+  - (이어 적음, 2026-12-29) 찍은 사진의 해시는 `measure/photo_items.json`이 아니라 `measure/photo_confirm_items.json`에 적었다
 - [x] **Step 3:** 리포트에 사용자 결정 (292) ~ (296), 후보, 세는 법(아래), 고르는 순서, 한계를 적는다. 설계 문서의 바뀐 곳(5-3의 질문 문장, 13절 1)에 "(바로잡음, 날짜)"로 이어 적는다. AI 실수 기록의 "확인용을 다시 나누기로 함"은 이미 바로잡았으니 고치지 않는다. AI 실수(채팅 Claude) 한 줄을 더한다: 찍기 쪽의 16 · 22번 그림이 흰색이 비치는 PNG인 것을 살피지 않아 두 장을 다시 찍게 함
   - **맞음:** 코드는 브랜드 목록과 맞춘 뒤의 글자가 `answers`에 있음. 문장은 빈칸과 문장 부호를 뺀 글이 `answers`의 글로 시작함. 라벨은 읽은 모델명 가운데 하나의 첫 점 · 빗금 앞부분이 정답과 같음
   - **틀림:** 글자를 냈는데 맞음이 아님. **못 읽음:** 읽지 못했다고 답했거나 낼 글자가 없음
