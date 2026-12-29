@@ -72,7 +72,8 @@ def _answers() -> dict[int, dict]:
 
 # ── 준비 ──
 def _display_sources() -> list[tuple[Path, dict]]:
-    folder, listed = SOURCE / "표시창사진", {r["n"]: r["sha256"] for r in _pinned("표시창사진-목록.json", LIST_SHA256)}
+    folder = SOURCE / "표시창사진"  # 목록에는 쓰지 않은 여분 사진도 같은 번호로 있어, 이 폴더의 파일만 본다
+    listed = {r["n"]: r["sha256"] for r in _pinned("표시창사진-목록.json", LIST_SHA256) if r["file"] == f"{folder.name}/{r['n']:02d}.jpg"}
     numbers = range(1, COUNTS["display"] + 1)
     if {p.name for p in folder.iterdir()} != {f"{n:02d}.jpg" for n in numbers} or set(listed) != set(numbers) or set(_answers()) != set(numbers):
         raise SystemExit(f"표시창 사진 · 목록 · 정답이 01 ~ {COUNTS['display']}번으로 맞지 않음")
