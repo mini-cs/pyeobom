@@ -1118,3 +1118,8 @@
 - **판정지:** `measure/out/photo-ask-blind-sheet.md`(git 밖). 답 번호 20개, 질문 20개.
 - **대응표:** `measure/out/photo-ask-blind-key.json`(git 밖) SHA-256 디스크 `90a65d859c8d3d6a687b2d698f741bbb6e02f164c2d81a1e7f63f277502ae8a9`, LF 기준 `daeab089f39c6f510c42fc532ca5de1fe2b853bb757c95027ea482d556721bc0`. 만든 뒤 열지 않았다.
 - 결과 CSV와 설정 파일의 요약, 자동으로 생긴 판정 목록, 로그는 열지 않았다. 줄 수와 오류 수, 비용의 합만 스크립트로 셌다. 찾은 수 · 정답 수 · 환각 수는 판정 뒤에 센다.
+
+### 판정 파일 (세기 전에 적음)
+
+- 2026-12-29, 사용자가 설명서와 해결 가이드의 내용을 나란히 놓고 20개를 직접 판정했다. 판정 파일은 `measure/out/photo_read/confirm/photo-ask-verdicts.txt`(git 밖, 20줄), SHA-256 `b5dd92f901368ad339aaf90b96a4719f5161b4b9e10c8fc933c9fdd2316a821b`이다.
+- 세기 전에 대응표의 해시가 위에 적은 값과 같고, 판정의 답 번호 20개가 판정지의 번호와 같은 것을 확인했다.
