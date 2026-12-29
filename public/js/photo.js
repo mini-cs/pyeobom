@@ -1,9 +1,10 @@
 // 사진으로 묻기(v4.2): 사진을 줄여 JPEG로 다시 만들고(위치 같은 사진 정보가 이때 빠진다) 서버에 보낸다. 화면(DOM 그리기)은 app.js가 한다
 const MAX_SIDE = 1024;  // 결정기록 052
 const MAX_BYTES = 2 * 1024 * 1024;  // 서버 상한(app/photo/routes.py)
+export const BUSY = "잠깐 뒤에 다시 시도해 주세요";  // 횟수 제한(429). 방화벽이 막은 답은 JSON이 아니라 안내 글이 없다
 const MESSAGES = {
   open: "이 사진은 열 수 없어요. 다른 사진을 골라 주세요",
-  busy: "잠깐 뒤에 다시 시도해 주세요",
+  busy: BUSY,
   failed: "일시적인 문제가 생겼어요. 잠시 후 다시 시도해 주세요",
 };
 
@@ -67,3 +68,10 @@ export async function sendPhoto(blob, { kind, modelId, signal }) {
 }
 
 export const displayQuestion = (text, kind) => `표시창에 ${kind === "sentence" ? `"${text}"` : text} 표시가 떠요`;
+
+// 사용자가 고쳐 적은 글자로 만든 질문. 빈칸이면 빈 글
+export function typedQuestion(text) {
+  const code = text.replace(/\s/g, "").toUpperCase();
+  if (!code) return "";
+  return /^[0-9A-Z]{1,5}$/.test(code) ? displayQuestion(code, "code") : displayQuestion(text.trim().replace(/\s+/g, " "), "sentence");
+}

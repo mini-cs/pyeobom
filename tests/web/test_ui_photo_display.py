@@ -70,9 +70,9 @@ def start(lab, make_photo):
     (("label",), SAMSUNG, False), ((), SAMSUNG, False)])
 def test_camera_only_for_washers_when_on(lab, photo, model, shown):
     page = lab.open(photo=photo)
-    with page.expect_response("**/api/public-config"):
-        open_chat(page, model)
+    open_chat(page, model)
     page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(200)  # 공개 설정을 받은 뒤 버튼이 나올 틈
     expect(camera(page)).to_be_visible(visible=shown)
 
 
