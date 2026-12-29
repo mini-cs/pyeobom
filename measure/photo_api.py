@@ -16,7 +16,8 @@ from app.photo.read import SCHEMAS, parse_read, prompt_text, read_photo
 from ingest.page_reader import MODELS
 from measure.page_api import DAY_LIMIT, GEMINI_CONFIG, GEMINI_URL, RETRY_SECONDS, UPSTAGE_URL, PageApiError, _wait_seconds
 
-OPENAI_TOOLS = {"luna-none": ("gpt-6-luna", "none"), "luna-low": ("gpt-6-luna", "low"), "terra-low": ("gpt-6.1-terra", "low")}
+OPENAI_TOOLS = {"luna-none": ("gpt-6-luna", "none"), "luna-low": ("gpt-6-luna", "low"), "terra-low": ("gpt-6.1-terra", "low"),
+                "terra-low-1024": ("gpt-6.1-terra", "low")}  # 1024는 줄인 사진을 읽힌다. 나머지 설정은 terra-low와 같다
 KEYS = {"clova": ("CLOVA_OCR_URL", "CLOVA_OCR_SECRET"), "upstage-ocr": ("UPSTAGE_API_KEY",), "gemini-hydrogen": ("GEMINI_API_KEY",)} | {
     tool: ("OPENAI_API_KEY",) for tool in OPENAI_TOOLS}
 TIMEOUT_SECONDS = 15.0

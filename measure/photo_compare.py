@@ -34,12 +34,14 @@ from measure.photo_api import OPENAI_TOOLS, TIMEOUT_SECONDS
 OUT = ROOT / "measure" / "out" / "photo_read"
 REPORT = ROOT / "docs" / "평가" / "photo.md"
 PRACTICE_SHA256 = "e43c52f7af54bbfc53908d23d7a1aef2d654708da504a0854c1b1cdfce706f9b"
+SMALL_TOOL, SMALL_SHA256 = "terra-low-1024", "7612958210ff3af596fc44bdbe18030fa74c6e9f861898099a1a5f17a7f53c01"  # 줄인 사진의 해시 목록
 LOCAL_TOOLS = ("rapidocr", "tesseract")
 TOOLS = (*OPENAI_TOOLS, "gemini-hydrogen", "clova", "upstage-ocr", *LOCAL_TOOLS)
 # 부르기 전에 장부(REPORT)에 있어야 하는 줄의 앞부분
 LEDGER = {"luna-none": ("| 8 |", "| 9 |"), "luna-low": ("| 8 |", "| 9 |"), "terra-low": ("| 19 |",),
+          "terra-low-1024": ("| 21 |",),
           "clova": ("| CLOVA OCR 사진 비교",), "upstage-ocr": ("| Upstage Document OCR 사진 비교",)}
-PHOTO_LIMITS = {"luna-none": 0.0010, "luna-low": 0.0010, "terra-low": 0.00495}  # 첫 사진이 넘으면 멈춘다
+PHOTO_LIMITS = {"luna-none": 0.0010, "luna-low": 0.0010, "terra-low": 0.00495, "terra-low-1024": 0.00214}  # 첫 사진이 넘으면 멈춘다
 MAX_ERRORS = 5
 RESULTS = ("맞음", "틀림", "못 읽음")
 HOWS = {"front": "정면", "tilt": "비스듬히", "dark": "어둡게"}
@@ -125,15 +127,24 @@ def judge(item: dict, kind: str, texts: list[str]) -> dict:
 
 
 # ── 자료와 저장 ──
-def load_items() -> list[dict]:
-    data = (OUT / "practice" / "practice.json").read_bytes()
-    if hashlib.sha256(data).hexdigest() != PRACTICE_SHA256:
-        raise SystemExit("연습용 정답 파일의 해시가 적어 둔 값과 다름")
+def _checked_json(path: Path, sha256: str) -> list[dict]:
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise SystemExit(f"{path.name}의 해시가 적어 둔 값과 다름")
     return json.loads(data)
 
 
-def photo_path(item: dict) -> Path:
-    return OUT / "practice" / f"{item['id']}.jpg"
+def load_items(tool: str = "") -> list[dict]:
+    """정답과 찍은 방법. 줄인 사진을 읽는 도구는 사진의 해시만 다르다."""
+    items = _checked_json(OUT / "practice" / "practice.json", PRACTICE_SHA256)
+    if tool == SMALL_TOOL:
+        small = {r["id"]: r["sha256"] for r in _checked_json(OUT / "practice-1024" / "practice-1024.json", SMALL_SHA256)}
+        items = [i | {"sha256": small[i["id"]]} for i in items]
+    return items
+
+
+def photo_path(tool: str, item: dict) -> Path:
+    return OUT / ("practice-1024" if tool == SMALL_TOOL else "practice") / f"{item['id']}.jpg"
 
 
 def rows_path(tool: str) -> Path:
@@ -177,7 +188,7 @@ def _read_api(tool: str, todo: list[dict]) -> None:
             if tool == "upstage-ocr":
                 time.sleep(photo_api.UPSTAGE_GAP_SECONDS)
             try:
-                row = photo_api.read(tool, item["set"], photo_path(item).read_bytes(), env=os.environ, client=client)
+                row = photo_api.read(tool, item["set"], photo_path(tool, item).read_bytes(), env=os.environ, client=client)
             except PageApiError as e:
                 if e.kind == DAY_LIMIT:
                     raise SystemExit(str(e)) from None
@@ -193,7 +204,7 @@ def _read_api(tool: str, todo: list[dict]) -> None:
 
 
 def _read_local(tool: str, todo: list[dict]) -> None:
-    paths = {str(photo_path(item)): item["id"] for item in todo}
+    paths = {str(photo_path(tool, item)): item["id"] for item in todo}
     if tool == "tesseract":
         done = subprocess.run(["node", str(ROOT / "measure" / "page_ocr.mjs"), "tesseract-lines", *paths],
                               stdout=subprocess.PIPE, encoding="utf-8", check=True)
@@ -224,7 +235,7 @@ def check_ledger(tool: str, estimate_usd: float | None, needs_estimate: bool) ->
 
 def run(tool: str, items: list[dict], *, passes: tuple[int, ...] = (0, 1)) -> None:
     for item in items:
-        if hashlib.sha256(photo_path(item).read_bytes()).hexdigest() != item["sha256"]:
+        if hashlib.sha256(photo_path(tool, item).read_bytes()).hexdigest() != item["sha256"]:
             raise SystemExit(f"{item['id']}: 그림의 해시가 적어 둔 값과 다름")
     for fails in passes:  # 두 번째는 앞에서 실패한 사진만
         rows = load_rows(tool)
@@ -304,7 +315,7 @@ def main(argv: list[str] | None = None) -> None:
     if not a.tool:
         p.error("--tool이 필요함")
     check_ledger(a.tool, a.estimate_usd, needs_estimate=a.command == "run")
-    items = load_items()
+    items = load_items(a.tool)
     if a.command == "smoke":
         run(a.tool, items[:1], passes=(0,))
     else:
