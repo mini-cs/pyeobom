@@ -4,7 +4,7 @@
 세는 법은 docs/평가/photo.md의 "사진 비교 전에 정한 것"과 "확인용을 재기 전에 정한 것", 기준 숫자는 measure/photo_criteria.json이다.
 CLI: python -m measure.photo_confirm prepare --kind display|label
      | read --kind display|label --estimate-usd <이번에 쓸 예상> | cases | score --kind display|label | score --verdicts <판정 파일>
-답하기와 판정지는 measure/stage2.py를 쓴다. 못 찾은 답은 판정 파일에 오답으로 적는다((308)).
+read가 낸 SHA-256을 photo.md에 적고 커밋해야 cases와 score가 돈다. 답하기와 판정지는 measure/stage2.py를 쓴다. 못 찾은 답은 판정 파일에 오답으로 적는다((308)).
 """
 import argparse
 import base64
@@ -42,6 +42,7 @@ ITEMS = ROOT / "measure" / "photo_confirm_items.json"
 CRITERIA = ROOT / "measure" / "photo_criteria.json"
 CASES = ROOT / "evaluation" / "photo_ask_v42.csv"
 REPORT = ROOT / "docs" / "평가" / "photo.md"
+RULES = ("app", "data", "ingest", "measure")  # 부르고 맞추고 세는 코드와 자료, 기준과 목록
 LEDGER = "| 20 |"  # 표시창과 라벨이 함께 쓰는 줄
 COUNTS = {"display": 24, "label": 10}
 MAX_SIDE = 1024
@@ -132,18 +133,21 @@ def prepare(kind: str) -> None:
 
 
 # ── 읽기: 한 번만 ──
-def _check_committed(path: Path) -> None:
-    """저장소에 커밋된 내용과 같지 않으면 멈춘다(줄 끝은 LF로 맞춰 견줌)."""
-    done = subprocess.run(["git", "show", f"HEAD:{path.relative_to(ROOT).as_posix()}"], cwd=ROOT, capture_output=True)
-    if done.returncode or not path.exists() or done.stdout.replace(b"\r\n", b"\n") != path.read_bytes().replace(b"\r\n", b"\n"):
-        raise SystemExit(f"{path.name}: 커밋돼 있지 않거나 커밋한 것과 달라 멈춤")
+def _git(*args: str) -> str:
+    return subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=ROOT, capture_output=True, encoding="utf-8", check=True).stdout
+
+
+def _check_committed() -> str:
+    """기준 · 목록과 맞추고 세는 코드 · 자료에 커밋하지 않은 것이 있으면 멈춘다. 쓰는 커밋을 돌려준다."""
+    if changed := _git("status", "--porcelain", "--", *RULES).splitlines():
+        raise SystemExit(f"커밋돼 있지 않거나 커밋한 것과 달라 멈춤: {', '.join(changed)}")
+    return _git("rev-parse", "--short", "HEAD").strip()
 
 
 def _photos(kind: str) -> list[dict]:
     """커밋된 기준과 목록으로만 읽고 센다."""
-    _check_committed(CRITERIA)
-    _check_committed(ITEMS)
-    items = json.loads(ITEMS.read_text(encoding="utf-8"))
+    print(f"커밋 {_check_committed()}")
+    items = json.loads(ITEMS.read_text(encoding="utf-8")) if ITEMS.exists() else {}
     if kind not in items:
         raise SystemExit(f"{kind}: 아직 준비하지 않음(prepare)")
     return items[kind]["photos"]
@@ -186,7 +190,7 @@ def read(kind: str, estimate_usd: float | None) -> None:
                 except PageApiError as e:
                     print(f"{no}번: {e}")
                     row = {"failed": e.kind}
-                first = not path.exists()
+                first = not any("cost_usd" in r for r in _rows(kind))  # 오류 · 시간 초과에는 값이 없다
                 with path.open("a", encoding="utf-8", newline="\n") as f:
                     f.write(json.dumps({"id": no} | row, ensure_ascii=False) + "\n")
                 if first and row.get("cost_usd", 0) > limit:
@@ -201,6 +205,10 @@ def _finished(kind: str) -> tuple[list[dict], dict[int, dict]]:
     photos, rows = _photos(kind), final_rows(_rows(kind))
     if left := [p["no"] for p in photos if p["no"] not in rows]:
         raise SystemExit(f"{kind}: 아직 읽지 않은 사진이 {len(left)}장 있어 멈춤")
+    sha256 = _sha((OUT / f"{kind}.jsonl").read_bytes())
+    if sha256 not in _git("show", f"HEAD:{REPORT.relative_to(ROOT).as_posix()}"):  # 지우고 다시 읽거나 고친 것이 드러나게
+        raise SystemExit(f"읽은 글의 SHA-256 {sha256}이 커밋된 {REPORT.name}에 없어 멈춤")
+    print(f"읽은 글 SHA-256 {sha256}")
     return photos, rows
 
 
@@ -294,7 +302,7 @@ def score(kind: str) -> None:
 
 
 def score_answers(path: Path) -> None:
-    _check_committed(CRITERIA)
+    print(f"커밋 {_check_committed()}")
     limits = json.loads(CRITERIA.read_text(encoding="utf-8"))
     verdicts = list(read_verdicts(path).values())
     if len(verdicts) != sum(GROUP_COUNTS.values()):

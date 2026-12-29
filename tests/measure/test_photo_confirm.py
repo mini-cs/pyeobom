@@ -119,6 +119,7 @@ def lab(tmp_path, monkeypatch):
         record(kind)
 
     git("init", "-q")
+    git("add", "photo.md")
     commit()
     monkeypatch.setattr(pc, "shrink", shrink)
     monkeypatch.setattr(pc.photo_api, "read", read)
