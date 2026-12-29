@@ -181,13 +181,13 @@ def changed(r: dict) -> bool:
     return r["skip"] is None and r["new"] is not None and (r["now"] is None or r["now"].answer != r["new"].answer)
 
 
-def sheet(rows: list[dict], model_of: dict[str, str], names: dict[str, str], rng) -> tuple[str, list[dict], list[dict]]:
+def sheet(rows: list[dict], names: dict[str, str], rng) -> tuple[str, list[dict], list[dict]]:
     """판정지, 대응표, 대조용 조각. 판정지와 조각 파일에는 어느 실행인지, 지금 무엇이 나가는지 적지 않는다."""
-    asked = list(dict.fromkeys((model_of[r["question"]], r["question"]) for r in rows))
+    asked = list(dict.fromkeys((r["model"], r["question"]) for r in rows))
     rng.shuffle(asked)
     no_of = {q: f"r{i:02d}" for i, q in enumerate(asked, 1)}
-    rows = sorted(rows, key=lambda r: no_of[(model_of[r["question"]], r["question"])])
-    rid = [no_of[(model_of[r["question"]], r["question"])] for r in rows]
+    rows = sorted(rows, key=lambda r: no_of[(r["model"], r["question"])])
+    rid = [no_of[(r["model"], r["question"])] for r in rows]
     answers, key = blind_sheet([{"id": i, "method": r["method"], "answer": r["new"].answer} for i, r in zip(rid, rows)], rng)
     key = [k | {"file": r["file"], "case": r["id"], "now": "두 번째 답" if r["now"] else "못 찾음",
                 "now_answer": r["now"].answer if r["now"] else None, "now_verdict": r["row"]["human_verdict"]} for k, r in zip(key, rows)]
@@ -211,8 +211,25 @@ def sheet(rows: list[dict], model_of: dict[str, str], names: dict[str, str], rng
 
 # ── 읽기(파일과 데이터베이스는 읽기만) ──
 
+def load_questions() -> list[tuple[str, str, str]]:
+    """평가 질문의 (번호, 질문, 모델 id)."""
+    asked = []
+    for path in [*sorted((ROOT / "evaluation").glob("*.csv")), OUT / "emb-large" / "5c.csv"]:  # 5C 세 번 묻기는 git 밖의 파일로 물었다
+        lines = [x for x in path.read_text(encoding="utf-8-sig").splitlines(keepends=True) if not x.startswith("#")]
+        asked += [(r.get("id"), r["question"], r["model_id"]) for r in csv.DictReader(lines) if r.get("model_id") and r.get("question")]
+    return asked
+
+
+def model_for(case_id: str, question: str, asked: list[tuple[str, str, str]]) -> str:
+    """번호와 질문이 모두 같은 것, 없으면 질문이 같은 것. 글이 같고 모델만 다른 질문이 있어 하나로 정해지지 않으면 멈춘다."""
+    found = {m for i, q, m in asked if q == question and i == case_id} or {m for _, q, m in asked if q == question}
+    if len(found) != 1:
+        raise SystemExit(f"모델을 정하지 못함: {case_id}")
+    return found.pop()
+
+
 def load_records() -> list[dict]:
-    records = []
+    records, asked = [], load_questions()
     for path in sorted(OUT.glob("*-raw.jsonl")):
         name = path.name.removesuffix("-raw.jsonl")
         lines = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
@@ -224,20 +241,9 @@ def load_records() -> list[dict]:
         for x in lines:
             if x["raw_outputs"]:
                 row = rows[(x["id"], x["method"])]
-                records.append(x | {"file": name, "row": row, "question": row["question"]})
+                records.append(x | {"file": name, "row": row, "question": row["question"],
+                                    "model": model_for(x["id"], row["question"], asked)})
     return records
-
-
-def load_questions() -> dict[str, str]:
-    """질문 글 → 모델 id."""
-    found = {}
-    for path in sorted((ROOT / "evaluation").glob("*.csv")):
-        lines = [x for x in path.read_text(encoding="utf-8-sig").splitlines(keepends=True) if not x.startswith("#")]
-        for r in csv.DictReader(lines):
-            if r.get("model_id") and r.get("question"):
-                if found.setdefault(r["question"], r["model_id"]) != r["model_id"]:
-                    raise SystemExit(f"같은 질문이 두 모델에 있음: {path.name} {r['id']}")
-    return found
 
 
 def load_texts(conn) -> tuple[dict[str, dict[int, Chunk]], dict[str, set[str]]]:
@@ -261,11 +267,11 @@ def load_texts(conn) -> tuple[dict[str, dict[int, Chunk]], dict[str, set[str]]]:
     return texts, models
 
 
-def passing_quotes(done: list[dict], texts: dict, docs_of: dict, model_of: dict) -> list[tuple[str, str, list[str]]]:
+def passing_quotes(done: list[dict], texts: dict, docs_of: dict) -> list[tuple[str, str, list[str]]]:
     """새 검사를 통과한 인용(인용과 조각의 글이 같은 것은 한 번)과, 같은 모델의 다른 조각에만 있는 문장들."""
     found = {}
     for r in done:
-        pool = [c for c in texts[r["method"]].values() if c.doc_id in docs_of[model_of[r["question"]]]]
+        pool = [c for c in texts[r["method"]].values() if c.doc_id in docs_of[r["model"]]]
         for raw, after in zip(r["raw_outputs"], r["after"]):
             if not (after and after.found):
                 continue
@@ -290,10 +296,9 @@ def main() -> None:
     with get_conn() as conn:
         conn.read_only = True
         texts, docs_of = load_texts(conn)
-    old, model_of, records = old_check(), load_questions(), load_records()
+    old, records = old_check(), load_records()
     results = [replay(r, texts.get(r["method"], {}), old) for r in records]
-    print("파일", len({r["file"] for r in records}), "· 답", len(records), "· 모델을 모르는 질문",
-          len({r["question"] for r in records if r["question"] not in model_of}))
+    print("파일", len({r["file"] for r in records}), "· 답", len(records))
     print("뺀 답", dict(Counter((r["skip"], r["file"], r["method"]) for r in results if r["skip"])))
     done = [r for r in results if not r["skip"]]
     pairs = [(b, a) for r in done for b, a in zip(r["before"], r["after"])]
@@ -309,7 +314,7 @@ def main() -> None:
         print("  둘 다 걸리는 것의 두 번째 까닭", dict(Counter(reason(r["raw_outputs"][1], r["chunks"]) for r in still)))
         print(f"  끝내 버려짐 {len(dropped)} → 살아남 {sum(r['new'] is not None for r in dropped)}",
               [(r["file"], r["id"], r["method"], "살아남" if r["new"] else "그대로") for r in dropped])
-    quotes = passing_quotes(done, texts, docs_of, model_of)
+    quotes = passing_quotes(done, texts, docs_of)
     faked = try_fakes(quotes, old)
     print("기준 ①: 통과하는 인용", len(quotes), {k: (v["만듦"], v["뺌"], len(v["통과"])) for k, v in faked.items()}, "(만듦, 뺌, 새로 통과)")
     (OUT / "quote-check-fakes.json").write_text(json.dumps(faked, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -324,7 +329,7 @@ def main() -> None:
     paths = [OUT / f"quote-check-{n}" for n in ("blind-sheet.md", "blind-key.json", "sources.json")]
     if any(p.exists() for p in paths):
         raise SystemExit("판정지가 이미 있음")
-    text, key, sources = sheet(new, model_of, {m["id"]: f"{m['name']} ({m['id']})" for m in load_models()}, random.SystemRandom())
+    text, key, sources = sheet(new, {m["id"]: f"{m['name']} ({m['id']})" for m in load_models()}, random.SystemRandom())
     for path, body in zip(paths, (text, json.dumps(key, ensure_ascii=False, indent=1), json.dumps(sources, ensure_ascii=False, indent=1))):
         path.write_text(body, encoding="utf-8", newline="\n")
     print("문항", len(sources), "· 답", len({k["no"] for k in key}), "· 대응", len(key), "· 지금 판정이 없는 두 번째 답",

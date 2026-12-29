@@ -65,7 +65,7 @@ def test_fake_test_counts_made_left_out_and_passed():
 
 
 def record(outputs, found, answer, ids="7|8"):
-    return {"file": "f", "id": "q1", "method": "m0", "question": "질문", "raw_outputs": outputs,
+    return {"file": "f", "id": "q1", "method": "m0", "question": "질문", "model": "model-a", "raw_outputs": outputs,
             "row": {"found": found, "answer": answer, "retrieved_chunk_ids": ids, "human_verdict": "오답"}}
 
 
@@ -93,10 +93,25 @@ def test_sheet_hides_where_each_answer_came_from():
     replaced = record([out(JOINED, "첫 답"), out(EXACT, "둘째 답")], "True", "둘째 답") | {"file": "g"}
     same = record([out(EXACT, "그대로")], "True", "그대로") | {"file": "h"}
     done = [qc.replay(r, texts, old) for r in (dropped, replaced, same)]
-    sheet, key, sources = qc.sheet([r for r in done if qc.changed(r)], {"질문": "model-a"}, {"model-a": "A 세탁기"}, random.Random(1))
+    sheet, key, sources = qc.sheet([r for r in done if qc.changed(r)], {"model-a": "A 세탁기"}, random.Random(1))
     assert sheet.count("## r01") == 1 and "r02" not in sheet and sheet.count("첫 답") == 1  # 모델 · 질문 · 답이 같으면 하나
     assert "A 세탁기" in sheet and "둘째 답" not in sheet
     assert [(k["file"], k["now"]) for k in key] == [("f", "못 찾음"), ("g", "두 번째 답")] and len({k["no"] for k in key}) == 1
     assert key[1]["now_verdict"] == "오답"
     assert [c["id"] for c in sources[0]["chunks"]] == [7] and sources[0]["chunks"][0]["content"] == FILTER
     assert "file" not in json.dumps(sources) and "now" not in sources[0]
+
+
+def test_sheet_keeps_the_same_question_about_two_models_apart():
+    texts, old = {c.id: c for c in CHUNKS}, qc.old_check()
+    rec = record([out(JOINED), out(JOINED)], "False", "설명서에서 찾지 못했어요.")
+    done = [qc.replay(rec | {"model": m}, texts, old) for m in ("model-a", "model-b")]
+    text, key, sources = qc.sheet(done, {"model-a": "A 세탁기", "model-b": "B 세탁기"}, random.Random(1))
+    assert "## r02" in text and len({k["no"] for k in key}) == 2 and {s["model"] for s in sources} == {"A 세탁기", "B 세탁기"}
+
+
+def test_model_is_found_by_number_and_question():
+    asked = [("c1", "5C가 떠요", "a"), ("c2", "5C가 떠요", "b"), ("q1", "문이 안 열려요", "a")]
+    assert [qc.model_for(i, q, asked) for i, q in (("c2", "5C가 떠요"), ("다른 번호", "문이 안 열려요"))] == ["b", "a"]
+    with pytest.raises(SystemExit):
+        qc.model_for("다른 번호", "5C가 떠요", asked)
