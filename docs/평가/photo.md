@@ -804,3 +804,9 @@
 - **판정지:** `measure/out/photo/photo-after-blind-sheet.md`(git 밖). 답 번호 30개, 문장 30개. 되묻기를 거친 답인지는 판정지에 적지 않았다.
 - **대응표:** `photo-after-blind-key.json`(git 밖) SHA-256 디스크 `4c7833410bb3591dc03a7e096e14875ca7d9d7d7c64d4f1d0d702efd8f7efc17`, LF 기준 `0e40f53a558ca5a4fc70594d03e06debd45990575c6f1d5e3b78e682d0bcb9d5`. 만든 뒤 열지 않았다.
 - 찾은 수 · 정답 수 · 환각 수는 판정 뒤에 센다. 환각이 있으면 같은 백업으로 되돌린다.
+
+## 운영 조각을 바꾼 뒤 확인의 판정 결과
+
+- **판정:** 2026-12-29, 사용자가 판정지의 답 번호 30개를 직접 판정했다. 어느 답이 되묻기를 거친 것인지 모르는 채 했다.
+- **판정 파일:** `measure/out/photo/photo-after-verdicts.txt`(git 밖, 30줄) SHA-256 `0eb74bb31689e4df1c91f367680db85cee08e94d8c1b8a751cc83acc15654a20`. 대응표를 열기 전에 적고 커밋했다.
+- 대응표의 해시는 위 "운영 조각을 바꾼 뒤 확인 (판정 전)" 절에 적은 두 값과 같다.
