@@ -12,7 +12,7 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
-from app.answer.check import MAX_QUOTE, parse_and_verify, quote_to_show
+from app.answer.check import MAX_QUOTE, parse_and_verify
 from app.answer.prompting import build_messages
 
 PASS, JSON_ERROR, FOUND_FALSE, EMPTY = "통과", "JSON 오류", "found false", "답·인용 비어 있음"
@@ -68,7 +68,7 @@ def _judge(item, by_id: dict, chunks: list) -> dict:
                 "page_with_marker": any(q["id_is_page"] and q["page_marker"] for q in quote_in)}
     if not isinstance(quote, str) or not quote.strip() or len(quote) > MAX_QUOTE:
         reason = BAD_QUOTE
-    elif quote_to_show(quote, chunk.content) is None:
+    elif _squash(quote) not in _squash(chunk.content):
         reason = NOT_IN_CHUNK
     else:
         reason = PASS
