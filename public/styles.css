@@ -275,6 +275,21 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
 .photo-read { font-size: var(--text-xl); line-height: var(--leading-tight); font-weight: var(--weight-bold); }
 .photo-read.is-sentence { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .photo-note, .photo-text label { font-size: var(--text-sm); color: var(--color-text-muted); }
+.photo-row .photo-text { gap: var(--space-2); }
+.photo-row .reask-title, .photo-row .photo-note { text-wrap: pretty; word-break: keep-all; }
+/* 라벨 찍는 안내의 예시 그림 둘(사용자 결정 (318)) */
+.photo-example { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.photo-example figure {
+  margin: 0; display: flex; flex-direction: column; gap: var(--space-2);
+  font-size: var(--text-sm); line-height: var(--leading-ui); text-align: center;
+}
+.photo-example figcaption { display: flex; align-items: center; justify-content: center; gap: var(--space-1); font-weight: var(--weight-semibold); }
+.photo-example .is-bad figcaption { color: var(--color-text-muted); font-weight: var(--weight-regular); }
+.photo-example .shot { display: block; width: 100%; background: var(--color-border); border-radius: var(--radius-sm); fill: var(--color-text); }
+.photo-example .mark { flex: none; width: var(--space-4); height: var(--space-4); fill: none; stroke: currentColor; }
+.photo-example .paper { fill: var(--color-bg); }
+.photo-example .ink { stroke: var(--color-border-strong); }
+.photo-example .line { stroke: var(--color-border); }
 .photo-form { display: flex; flex-direction: column; gap: var(--space-3); }
 .camera {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
