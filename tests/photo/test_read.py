@@ -48,7 +48,7 @@ def test_prompt_versions():  # 라벨은 크게(긴 변 2576) 보내기와 함�
                        "label": ("photo_label_v2.txt", "ad679d1a962a1da910a98e909f3a525ab01ee7fc20410d649d277c84ef069c7a")}
 
 
-@pytest.mark.parametrize("what,effort,detail", [("display", "none", "high"), ("label", "low", "original")])  # high는 큰 사진을 줄여 읽는다
+@pytest.mark.parametrize("what,effort,detail", [("display", "none", "high"), ("label", "low", "original")])  # 라벨만 크게 보낸 그대로 읽힌다
 def test_request_shape(monkeypatch, what, effort, detail):
     client, made = FakeClient("{}"), []
     monkeypatch.setattr(read_mod.openai, "OpenAI", lambda **kw: made.append(kw) or client)
