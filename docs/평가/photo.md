@@ -1547,3 +1547,5 @@
 | `practice-terra-low-160.jsonl`(규칙 B를 못 넘어 규칙 D로) | 32 | 0 | 0.0369320 | `e1580fd2529fff15d6965ba478839738d1409df5425c22ba5bd87fa4fff1b08a` |
 | `practice-gemini-3.1-flash-lite-96.jsonl`(견주기만) | 32 | 2 | 0 | `8c5afdce0b712ab201282e50129be549aceadd0aac4da284b6053f215e22cab4` |
 | `practice-gemini-3.5-flash-lite-96.jsonl`(견주기만) | 32 | 4 | 0 | `3e3b6e42ce096f7787f1a755c1062931cf10da3094ac233ae99aeb9e8e8ef514` |
+| `practice-gemini-3.1-flash-lite-160.jsonl`(견주기만) | 32 | 1 | 0 | `1641662383fbe43bd5637e211113fa8a7b72974eefb977db602fbf7d033bca73` |
+| `practice-gemini-3.5-flash-lite-160.jsonl`(견주기만) | 32 | 5 | 0 | `3eb4d778030a51b324ec624a7bc189e583427fdfa2fa30bbc8fb9bfbcc52ae6c` |
