@@ -362,11 +362,37 @@ def test_finger_swipe_scrolls_and_makes_no_frame(framed, each_browser):
     page.wait_for_timeout(300)
     assert page.evaluate("scrollY") > 20
     expect(page.locator(".crop")).to_be_hidden()
-    page.locator(".crop-stage").tap()
-    near(frame(page), around(0.5, 0.5, (1500, 2000)), 0.01)
+    page.locator(".crop-stage").tap(position={"x": 0.6 * photo["width"], "y": 0.4 * photo["height"]})  # 가운데는 키보드의 자리와 같다
+    near(frame(page), around(0.6, 0.4, (1500, 2000)), 0.01)
 
 
 def test_touch_is_left_to_the_page(framed):
     page = framed()
-    assert page.locator(".crop-stage").evaluate("(e) => getComputedStyle(e).touchAction") == "manipulation"
+    style = page.locator(".crop-stage").evaluate("(e) => { const s = getComputedStyle(e); return [s.touchAction, s.userSelect || s.webkitUserSelect]; }")
+    assert style == ["manipulation", "none"]  # 길게 눌러도 선택되지 않는다
     assert page.evaluate("[...document.querySelectorAll('.crop-stage *')].every((e) => getComputedStyle(e).pointerEvents === 'none')")
+
+
+def test_outside_is_dark_and_focus_and_ends_are_visible(framed):
+    page = framed()
+    photo = box(page).locator(".crop-stage")
+    page.keyboard.press("Tab")
+    expect(photo).to_be_focused()
+    expect(photo).not_to_have_css("box-shadow", "none")
+
+    def grey():  # 네모 밖(10%)과 안(25%)의 밝기
+        shot = Image.open(io.BytesIO(photo.screenshot())).convert("L")
+        return [shot.getpixel((round(x * shot.width), shot.height // 2)) for x in (0.1, 0.25)]
+
+    outside, inside = grey()
+    tap(page, 0.5, 0.5)
+    dark, same = grey()
+    assert dark < outside * 0.7 and abs(same - inside) < 5, (outside, dark, inside, same)  # 보내지 않는 곳만 어둡다
+    small = button(page, "작게")
+    page.mouse.move(0, 0)
+    before = small.evaluate("(e) => getComputedStyle(e).backgroundColor")
+    for _ in range(3):
+        small.click()
+    page.mouse.move(0, 0)
+    expect(small).to_be_disabled()
+    expect(small).not_to_have_css("background-color", before)

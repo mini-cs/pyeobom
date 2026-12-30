@@ -228,9 +228,8 @@ def test_score_needs_the_recorded_file(lab):
         pb.main(["score", "--set", "practice"])
 
 
-def test_confirm_only_after_the_chosen_one(lab, capsys):
+def test_score_counts_the_confirm_photos(lab, capsys):
     read_and_record(lab, "confirm", "luna-low-96-v2")
     capsys.readouterr()
     pb.main(["score", "--set", "confirm"])
     assert "| `luna-low-96-v2` | 24 · 0 · 0 · 0 |" in capsys.readouterr().out
-
