@@ -287,6 +287,7 @@ def test_photo_picked_before_the_lock_is_not_sent(lab, make_photo):
     with page.expect_file_chooser() as chooser:
         page.get_by_role("button", name="표시창 사진으로 묻기").click()
     chooser.value.set_files(make_photo())
+    page.locator(".crop-stage").click()
     page.get_by_role("button", name="네모 안만 보내기").click()
     expect(page.locator("#photo-display-box .loading")).to_be_visible()
     page.evaluate("location.hash = '#category'")

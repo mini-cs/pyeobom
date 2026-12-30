@@ -46,7 +46,7 @@ def test_states_are_plan_condition_4_list():
         "photo-display-unreadable", "photo-display-edit",
         "photo-label-guide", "photo-label-locked", "photo-label-unlocked",
         "photo-display-busy", "photo-display-locked", "photo-display-locked-why", "photo-display-unlocked",
-        "photo-display-crop",
+        "photo-display-crop", "photo-display-framed",
     ]
 
 

@@ -48,7 +48,12 @@ def choose(page, file, send=True):
         camera(page).click()
     chooser.value.set_files(file)
     if send:
-        button(page, "네모 안만 보내기").click()
+        send_crop(page)
+
+
+def send_crop(page):
+    page.locator(".crop-stage").click()
+    button(page, "네모 안만 보내기").click()
 
 
 def box(page):
@@ -191,7 +196,7 @@ def test_unreadable_then_type_or_retake(start, lab, make_photo):
     with page.expect_file_chooser() as chooser:
         button(page, "다시 찍기").click()
     chooser.value.set_files(make_photo())
-    button(page, "네모 안만 보내기").click()
+    send_crop(page)
     expect(button(page, "5C로 찾기")).to_be_visible()
     assert len(lab.photos) == 3
 

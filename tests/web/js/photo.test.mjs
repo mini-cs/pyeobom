@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { displayQuestion, fitSize, growBox, minutesLeft, moveBox, PhotoError, sendPhoto, typedQuestion, unlockTime } from "../../../public/js/photo.js";
+import { displayQuestion, fitSize, growBox, minutesLeft, PhotoError, scaleBox, sendPhoto, tapBox, typedQuestion, unlockTime } from "../../../public/js/photo.js";
 
 test("fitSize: 긴 변 1024, 비율 그대로, 작은 사진은 그대로", () => {
   assert.deepEqual(fitSize(4032, 3024), { width: 1024, height: 768 });
@@ -18,18 +18,19 @@ test("growBox: 네모의 10%와 사진의 2% 가운데 큰 쪽만큼 넓히고 �
   near(growBox([0.01, 0, 1, 0.995]), [0, 0, 1, 1]);
 });
 
-test("moveBox: 모서리는 크기를, 안쪽은 자리를 바꾸고 사진 밖으로 나가지 않는다", () => {
+test("tapBox: 누른 곳이 가운데, 너비 60% · 높이 40%, 세로 사진은 높이를 줄인다", () => {
   const near = (box, wanted) => box.forEach((v, i) => assert.ok(Math.abs(v - wanted[i]) < 1e-9, `${box}`));
-  const [start, min] = [[0.2, 0.3, 0.8, 0.7], [0.1, 0.2]];
-  const move = (corner, dx, dy) => moveBox(start, corner, dx, dy, min);
-  near(move(null, 0.1, -0.1), [0.3, 0.2, 0.9, 0.6]);
-  near(move(null, 5, -5), [0.4, 0, 1, 0.4]);  // 크기는 그대로
-  near(move([0, 1], -0.1, 0.1), [0.1, 0.4, 0.8, 0.7]);
-  near(move([2, 3], 0.1, -0.1), [0.2, 0.3, 0.9, 0.6]);
-  near(move([2, 1], 5, -5), [0.2, 0, 1, 0.7]);
-  near(move([0, 3], 5, -5), [0.7, 0.3, 0.8, 0.5]);  // 가장 작은 크기에서 멈춘다
-  near(moveBox([0.4, 0.4, 0.45, 0.5], [0, 1], 0.5, 0.5, min), [0.4, 0.4, 0.45, 0.5]);  // 이미 더 작으면 그대로 둔다
-  assert.deepEqual(start, [0.2, 0.3, 0.8, 0.7]);
+  near(tapBox([0.5, 0.5], 4 / 3), [0.2, 0.3, 0.8, 0.7]);
+  near(tapBox([0.5, 0.5], 1), [0.2, 0.3, 0.8, 0.7]);
+  near(tapBox([0.5, 0.5], 3 / 4), [0.2, 0.35, 0.8, 0.65]);
+  near(tapBox([0.5, 0.5], 4 / 3, 160), [0.02, 0.18, 0.98, 0.82]);
+  near(tapBox([0.5, 0.5], 4 / 3, 40), [0.38, 0.42, 0.62, 0.58]);
+  near(tapBox([0, 0], 4 / 3), [0, 0, 0.6, 0.4]);  // 가장자리에서는 안쪽으로 밀어 크기를 지킨다
+  near(tapBox([1, 1], 4 / 3), [0.4, 0.6, 1, 1]);
+});
+
+test("scaleBox: 처음 크기의 20%씩, 40%에서 160%까지", () => {
+  assert.deepEqual([scaleBox(100, 1), scaleBox(100, -1), scaleBox(160, 1), scaleBox(40, -1), scaleBox(140, 1)], [120, 80, 160, 40, 160]);
 });
 
 test("displayQuestion: 코드와 문장", () => {

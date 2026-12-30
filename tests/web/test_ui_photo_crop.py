@@ -1,4 +1,4 @@
-"""표시창 사진을 보내기 전에 네모를 맞추는 상자(계획 Task 8 Step 2-3). chromium과 webkit. 사진은 코드로 만들고 AI는 부르지 않는다."""
+"""표시창 사진을 보내기 전에 표시창을 한 번 눌러 네모를 놓는 상자(계획 Task 8 Step 2-5). chromium과 webkit. 사진은 코드로 만들고 AI는 부르지 않는다."""
 import io
 
 import pytest
@@ -8,10 +8,9 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.ui
 
 SAMSUNG = "washer-samsung-ww90t"
-TITLE, NOTE = "네모를 표시창에 맞춰 주세요", "네모 안만 AI에 보내요. 글자가 잘리지 않게 맞춰 주세요"
-CORNERS = ["왼쪽 위 모서리", "오른쪽 위 모서리", "왼쪽 아래 모서리", "오른쪽 아래 모서리"]
-FIRST = [0.1, 0.3, 0.9, 0.7]  # 가운데, 너비 80% · 높이 40%
-PANEL = (0.5, 0.5, 0.8, 0.7)
+TITLE, NOTE = "사진에서 표시창을 한 번 눌러 주세요", "누른 곳 둘레만 AI에 보내요"
+SET_TITLE, SET_NOTE = "표시창이 네모 안에 있나요?", "아니면 표시창을 다시 눌러 주세요"
+PANEL = (0.35, 0.4, 0.9, 0.75)
 
 
 def scene(width=2000, height=1500):
@@ -64,15 +63,21 @@ def near(got, wanted, by=0.004):
     assert all(abs(a - b) < by for a, b in zip(got, wanted, strict=True)), (got, wanted)
 
 
-def drag(page, start, to, release=True):
-    """사진에 대한 비율 자리 start에서 to까지 끈다. 1을 넘으면 사진 밖."""
+def around(x, y, size=(2000, 1500), scale=1.0):
+    """누른 곳이 가운데인 네모. 너비 60%, 높이 40%(세로 사진은 × 너비 ÷ 높이)."""
+    w, h = 0.6 * scale, 0.4 * scale * min(1, size[0] / size[1])
+    return [x - w / 2, y - h / 2, x + w / 2, y + h / 2]
+
+
+def tap(page, x, y):
     photo = page.locator(".crop-stage img").bounding_box()
-    at = lambda p: (photo["x"] + p[0] * photo["width"], photo["y"] + p[1] * photo["height"])
-    page.mouse.move(*at(start))
-    page.mouse.down()
-    page.mouse.move(*at(to), steps=5)
-    if release:
-        page.mouse.up()
+    page.mouse.click(photo["x"] + x * photo["width"], photo["y"] + y * photo["height"])
+
+
+def send(page):
+    if page.locator(".crop").is_hidden():
+        tap(page, 0.5, 0.5)
+    button(page, "네모 안만 보내기").click()
 
 
 def sent(lab):
@@ -101,9 +106,19 @@ def test_shows_the_photo_and_sends_nothing_before_the_press(framed, lab):
     expect(box(page)).to_have_accessible_description(NOTE)
     expect(box(page).locator("img")).to_have_attribute("alt", "고른 사진")
     expect(box(page).locator(".photo-actions button")).to_have_text(["다시 찍기", "네모 안만 보내기"])
+    expect(button(page, "네모 안만 보내기")).to_be_disabled()
+    expect(button(page, "네모 안만 보내기")).not_to_have_css("background-color", "rgb(17, 17, 17)")
+    expect(page.locator(".crop")).to_be_hidden()
+    expect(page.locator(".crop-sizes")).to_be_hidden()
+    button(page, "네모 안만 보내기").click(force=True)  # 잠긴 버튼을 눌러도 나가지 않는다
+    tap(page, 0.5, 0.5)
+    expect(box(page).locator(".reask-title, .photo-note")).to_have_text([SET_TITLE, SET_NOTE, "네모 크기"])
+    expect(box(page)).to_have_accessible_name(SET_TITLE)
+    expect(box(page)).to_have_accessible_description(SET_NOTE)
+    expect(box(page).locator("button:not(.crop-stage)")).to_have_text(["작게", "크게", "다시 찍기", "네모 안만 보내기"])
+    expect(button(page, "네모 안만 보내기")).to_be_enabled()
+    page.mouse.move(0, 0)
     expect(button(page, "네모 안만 보내기")).to_have_css("background-color", "rgb(17, 17, 17)")
-    near(frame(page), FIRST)
-    drag(page, (0.5, 0.5), (0.55, 0.55))
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(200)
     assert lab.photos == [] and requests == []
@@ -111,15 +126,14 @@ def test_shows_the_photo_and_sends_nothing_before_the_press(framed, lab):
 
 def test_sends_only_the_inside_of_the_frame(framed, lab):
     page = framed()
-    left, top, right, bottom = PANEL
-    drag(page, (FIRST[0], FIRST[1]), (left + 0.02, top + 0.02))
-    drag(page, (FIRST[2], FIRST[3]), (right - 0.02, bottom - 0.02))
-    near(frame(page), [left + 0.02, top + 0.02, right - 0.02, bottom - 0.02])
-    button(page, "네모 안만 보내기").click()
+    tap(page, 0.62, 0.58)
+    button(page, "작게").click()
+    near(frame(page), around(0.62, 0.58, scale=0.8))
+    send(page)
     expect(button(page, "5C로 찾기")).to_be_visible()
     assert [p["path"] for p in lab.photos] == [f"/api/ask/photo?kind=display&model_id={SAMSUNG}"]
     image = sent(lab)
-    assert abs(image.width / image.height - (0.26 * 2000) / (0.16 * 1500)) < 0.05
+    assert abs(image.width / image.height - (0.48 * 2000) / (0.32 * 1500)) < 0.02
     assert all(abs(low - want) < 40 and abs(high - want) < 40 for (low, high), want in zip(image.getextrema(), (30, 160, 30)))  # 바깥의 빨강이 없다
 
 
@@ -127,87 +141,89 @@ def test_only_the_cropped_photo_stays_on_screen(framed, lab):
     page = framed()
     whole = box(page).locator("img").get_attribute("src")
     assert page.evaluate("(u) => fetch(u).then((r) => r.ok)", whole)
-    button(page, "네모 안만 보내기").click()
+    send(page)
     expect(button(page, "5C로 찾기")).to_be_visible()
     shown = box(page).locator("img")
     expect(shown).to_have_count(1)
-    assert shown.evaluate("(i) => i.decode().then(() => [i.naturalWidth, i.naturalHeight])") == list(sent(lab).size) == [1024, 384]
+    assert shown.evaluate("(i) => i.decode().then(() => [i.naturalWidth, i.naturalHeight])") == list(sent(lab).size) == [1024, 512]
     assert page.evaluate("(u) => fetch(u).then(() => true, () => false)", whole) is False  # 자르기 전 사진의 주소는 풀렸다
 
 
-def test_corners_resize_and_inside_moves(framed):
-    page = framed()
-    drag(page, (0.9, 0.3), (0.7, 0.4))  # 오른쪽 위
-    near(frame(page), [0.1, 0.4, 0.7, 0.7])
-    drag(page, (0.1, 0.7), (0.2, 0.8))  # 왼쪽 아래
-    near(frame(page), [0.2, 0.4, 0.7, 0.8])
-    drag(page, (0.45, 0.6), (0.55, 0.5))
-    near(frame(page), [0.3, 0.3, 0.8, 0.7])
+@pytest.mark.parametrize("size", [(2000, 1500), (1500, 2000)])
+def test_frame_is_around_the_tap(framed, size):
+    page = framed(scene(*size))
+    tap(page, 0.4, 0.55)
+    near(frame(page), around(0.4, 0.55, size))
+    tap(page, 0.6, 0.4)  # 다시 누르면 옮겨 간다
+    near(frame(page), around(0.6, 0.4, size))
+    assert page.locator(".crop").count() == 1
 
 
-def test_frame_stays_inside_the_photo_and_not_too_small(framed):
+@pytest.mark.parametrize("at,box_", [((0.02, 0.5), [0, 0.3, 0.6, 0.7]), ((0.98, 0.5), [0.4, 0.3, 1, 0.7]),
+                                     ((0.5, 0.02), [0.2, 0, 0.8, 0.4]), ((0.5, 0.98), [0.2, 0.6, 0.8, 1])])
+def test_frame_keeps_its_size_at_the_edges(framed, at, box_):
     page = framed()
-    drag(page, (0.5, 0.5), (1.4, -0.4))
-    near(frame(page), [0.2, 0, 1, 0.4])
-    drag(page, (0.2, 0.4), (-0.5, 1.5))
-    near(frame(page), [0, 0, 1, 1])
-    drag(page, (0, 0), (1.5, 1.5))
-    size = page.locator(".crop").bounding_box()
-    assert abs(size["width"] - 40) < 1 and abs(size["height"] - 40) < 1
-    near(frame(page)[2:], [1, 1])
-    x, y = frame(page)[0], frame(page)[1]
-    drag(page, ((x + 1) / 2, (y + 1) / 2), (0.5, 0.5))  # 가장 작을 때도 안쪽을 잡아 옮길 수 있다
-    small = frame(page)
-    near([(small[0] + small[2]) / 2, (small[1] + small[3]) / 2], [0.5, 0.5], 0.01)
+    tap(page, *at)
+    near(frame(page), box_)
+
+
+def test_smaller_and_larger_stop_at_the_ends(framed):
+    page = framed()
+    tap(page, 0.45, 0.55)
+    small, large = button(page, "작게"), button(page, "크게")
+    for scale in (0.8, 0.6, 0.4):
+        expect(small).to_be_enabled()
+        small.click()
+        near(frame(page), around(0.45, 0.55, scale=scale))
+    expect(small).to_be_disabled()
+    expect(small).to_be_focused()  # 잠겨도 키보드의 자리를 잃지 않는다
+    page.keyboard.press("Enter")
+    near(frame(page), around(0.45, 0.55, scale=0.4))
+    tap(page, 0.6, 0.5)  # 다시 눌러도 바꾼 크기는 그대로
+    near(frame(page), around(0.6, 0.5, scale=0.4))
+    tap(page, 0.45, 0.55)
+    for _ in range(6):
+        large.click()
+    expect(large).to_be_disabled()
+    expect(small).to_be_enabled()
+    near(frame(page), [0, 0.55 - 0.32, 0.96, 0.55 + 0.32])  # 160%. 왼쪽 가장자리에서 안으로 밀렸다
 
 
 def test_keyboard(framed, lab):
     page = framed()
-    for name in ["네모 옮기기", *CORNERS]:
-        page.keyboard.press("Tab")
-        expect(button(page, name)).to_be_focused()
-    page.keyboard.press("ArrowLeft")  # 오른쪽 아래 모서리
-    page.keyboard.press("ArrowUp")
-    near(frame(page), [0.1, 0.3, 0.88, 0.68])
-    button(page, "네모 옮기기").focus()
-    page.keyboard.press("ArrowRight")
     page.keyboard.press("ArrowDown")
-    near(frame(page), [0.12, 0.32, 0.9, 0.7])
-    for _ in range(60):
+    page.keyboard.press("Tab")
+    photo = box(page).locator(".crop-stage")
+    expect(photo).to_be_focused()
+    expect(photo).to_have_accessible_name("고른 사진")
+    page.keyboard.press("ArrowLeft")  # 네모가 없으면 아무 일도 없다
+    expect(page.locator(".crop")).to_be_hidden()
+    page.keyboard.press("Enter")
+    near(frame(page), around(0.5, 0.5))
+    expect(page.locator("#chat-status")).to_have_text(SET_TITLE)
+    expect(photo).to_be_focused()
+    page.evaluate("""() => { window.said = 0;
+        new MutationObserver(() => { window.said += 1; }).observe(document.querySelector("#chat-status"), { childList: true, characterData: true, subtree: true }); }""")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowUp")
+    near(frame(page), around(0.55, 0.45))
+    page.keyboard.press("Space")  # 옮긴 네모를 가운데로 되돌리지 않는다
+    near(frame(page), around(0.55, 0.45))
+    for _ in range(9):
         page.keyboard.press("ArrowRight")
-    near(frame(page), [0.22, 0.32, 1, 0.7])
-    expect(page.locator("#chat-status")).to_have_text("")  # 옮기는 동안에는 알리지 않는다
-    expect(button(page, "네모 옮기기")).to_be_focused()
+    near(frame(page), around(0.7, 0.45))
+    page.keyboard.press("ArrowLeft")  # 끝에서 바로 돌아온다
+    near(frame(page), around(0.65, 0.45))
+    tap(page, 0.5, 0.5)
+    assert page.evaluate("window.said") == 0  # 제목이 바뀔 때 한 번만 읽힌다
     assert lab.photos == []
 
 
-def test_page_scrolls_only_outside_the_frame(framed):
+def test_space_makes_the_frame_too(framed):
     page = framed()
-    action = "(e) => getComputedStyle(e).touchAction"
-    assert {button(page, name).evaluate(action) for name in ["네모 옮기기", *CORNERS]} == {"none"}
-    assert page.locator(".crop-stage").evaluate(action) == "auto"
-
-
-def test_second_finger_does_not_move_the_frame(framed):
-    page = framed()
-    drag(page, (0.5, 0.5), (0.52, 0.5), release=False)
-    before = frame(page)
-    page.evaluate("""() => { const move = document.querySelector(".crop-move");
-        for (const [type, x] of [["pointerdown", 100], ["pointermove", 300], ["pointerup", 300]])
-            move.dispatchEvent(new PointerEvent(type, { pointerId: 99, clientX: x, clientY: 300, bubbles: true, isPrimary: false })); }""")
-    near(frame(page), before)
-    photo = page.locator(".crop-stage img").bounding_box()
-    page.mouse.move(photo["x"] + 0.55 * photo["width"], photo["y"] + 0.5 * photo["height"])
-    near(frame(page), [0.15, 0.3, 0.95, 0.7])
-    page.mouse.up()
-
-
-def test_corners_are_44px_and_look_20px(framed):
-    page = framed()
-    for name in CORNERS:
-        size = button(page, name).bounding_box()
-        assert (size["width"], size["height"]) == (44, 44)
-        assert button(page, name).evaluate("(b) => getComputedStyle(b, '::before').width") == "20px"
+    box(page).locator(".crop-stage").focus()
+    page.keyboard.press("Space")
+    near(frame(page), around(0.5, 0.5))
 
 
 @pytest.mark.parametrize("leave", ["new", "ask", "retake"])
@@ -221,12 +237,16 @@ def test_leaving_the_box_sends_nothing(framed, lab, leave):
         page.locator("#question").press("Enter")
         expect(box(page)).to_have_count(0)
     else:
+        tap(page, 0.5, 0.5)
+        button(page, "크게").click()
         with page.expect_file_chooser() as chooser:
             button(page, "다시 찍기").click()
-        drag(page, (0.5, 0.5), (0.55, 0.5))
         chooser.value.set_files(scene(900, 1200))
         page.wait_for_function("document.querySelector('.crop-stage img')?.naturalHeight === 1024")
-        near(frame(page), FIRST)  # 새 사진에서는 처음 자리로
+        expect(page.locator(".crop")).to_be_hidden()  # 새 사진에서는 처음부터
+        expect(button(page, "네모 안만 보내기")).to_be_disabled()
+        tap(page, 0.5, 0.5)
+        near(frame(page), around(0.5, 0.5, (900, 1200)))
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(200)
     assert lab.photos == []
@@ -236,7 +256,7 @@ def test_leaving_the_box_sends_nothing(framed, lab, leave):
 def test_leaving_while_cropping_sends_nothing(framed, lab, leave):
     page = framed()
     page.evaluate(HOLD)
-    button(page, "네모 안만 보내기").click()
+    send(page)
     page.wait_for_function("window.go.length === 1")
     if leave == "new":
         page.get_by_role("button", name="새 대화").click()
@@ -280,25 +300,11 @@ def test_photo_that_cannot_be_drawn_leaves_no_address(framed, lab):
     assert page.evaluate("window.live.size") == 0 and lab.photos == []
 
 
-def test_interrupted_drag_can_start_again(framed):
-    page = framed()
-    drag(page, (0.5, 0.5), (0.52, 0.5), release=False)
-    page.evaluate("""() => { const move = document.querySelector(".crop-move");  // 전화가 오는 것처럼 끊긴다
-        for (let id = 0; id < 50; id++) if (move.hasPointerCapture(id)) move.releasePointerCapture(id); }""")
-    page.mouse.move(5, 5)
-    held = frame(page)
-    page.mouse.move(100, 100)
-    near(frame(page), held)
-    page.mouse.up()
-    drag(page, (0.5, 0.5), (0.45, 0.5))
-    near(frame(page), [held[0] - 0.05, *held[1:2], held[2] - 0.05, held[3]])
-
-
 def test_retry_sends_the_same_crop(framed, lab):
     page = framed()
     lab.reply = (503, {"error_code": "SERVICE_UNAVAILABLE", "message": "일시적인 문제(테스트)"})
-    drag(page, (0.9, 0.7), (0.7, 0.6))
-    button(page, "네모 안만 보내기").click()
+    tap(page, 0.6, 0.6)
+    send(page)
     expect(button(page, "다시 시도")).to_be_visible()
     lab.reply = (200, {"kind": "display", "status": "listed", "text": "5C"})
     button(page, "다시 시도").click()
@@ -309,6 +315,7 @@ def test_retry_sends_the_same_crop(framed, lab):
 @pytest.mark.parametrize("size", [(2000, 1500), (1500, 2000), (300, 200), (1000, 4000)])
 def test_fits_a_small_phone(framed, size):
     page = framed(scene(*size), width=360, height=640)
+    tap(page, 0.5, 0.5)
     page.wait_for_timeout(200)
     photo, group = page.locator(".crop-stage img").bounding_box(), box(page).bounding_box()
     tallest = 0.46 * 640
@@ -317,9 +324,9 @@ def test_fits_a_small_phone(framed, size):
     assert photo["height"] <= tallest + 1 and photo["width"] <= group["width"] - 31
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
     composer = page.locator(".composer").bounding_box()["y"]
-    for name in ["다시 찍기", "네모 안만 보내기"]:
+    for name in ["작게", "크게", "다시 찍기", "네모 안만 보내기"]:
         at = button(page, name).bounding_box()
-        assert at["y"] + at["height"] <= composer
+        assert at["y"] + at["height"] <= composer and at["height"] >= 44
 
 
 def test_label_photo_has_no_frame(lab):
@@ -334,27 +341,32 @@ def test_label_photo_has_no_frame(lab):
     assert [p["path"] for p in lab.photos] == ["/api/ask/photo?kind=label"]
 
 
-def test_finger_drags_the_frame_and_scrolls_outside(framed, each_browser):
-    """진짜 손가락 움직임(chromium의 CDP). 네모 안에서는 네모만, 네모 밖에서는 화면만 움직인다."""
+def test_finger_swipe_scrolls_and_makes_no_frame(framed, each_browser):
+    """진짜 손가락 움직임(chromium의 CDP). 밀면 화면이 움직이고 네모가 없다. 톡 누르면 네모가 생긴다."""
     if each_browser.browser_type.name != "chromium":
-        pytest.skip("webkit은 손가락 움직임을 흉내 낼 수 없어 touch-action 값만 본다")
+        pytest.skip("webkit은 손가락 움직임을 흉내 낼 수 없어 test_touch_is_left_to_the_page가 값만 본다")
     page = framed(scene(1500, 2000), width=360, height=480, has_touch=True, is_mobile=True)
     page.evaluate("scrollTo(0, 0)")
     page.wait_for_timeout(200)
     cdp = page.context.new_cdp_session(page)
 
-    def swipe(at, by):
+    def finger(at, by):
         photo = page.locator(".crop-stage img").bounding_box()
         x, y = photo["x"] + at[0] * photo["width"], photo["y"] + at[1] * photo["height"]
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
-        for n in range(1, 9):
+        for n in range(1, 9 if by else 1):
             cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y + by * n / 8}]})
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         page.wait_for_timeout(300)
 
-    swipe((0.5, 0.5), -40)
-    moved = frame(page)
-    assert page.evaluate("scrollY") == 0 and moved[1] < FIRST[1] - 0.05
-    swipe((0.5, 0.9), -60)
+    finger((0.5, 0.7), -60)
     assert page.evaluate("scrollY") > 20
-    near(frame(page), moved)
+    expect(page.locator(".crop")).to_be_hidden()
+    finger((0.5, 0.5), 0)
+    near(frame(page), around(0.5, 0.5, (1500, 2000)), 0.01)
+
+
+def test_touch_is_left_to_the_page(framed):
+    page = framed()
+    assert page.locator(".crop-stage").evaluate("(e) => getComputedStyle(e).touchAction") == "manipulation"
+    assert page.evaluate("[...document.querySelectorAll('.crop-stage *')].every((e) => getComputedStyle(e).pointerEvents === 'none')")
