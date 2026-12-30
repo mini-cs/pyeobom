@@ -378,21 +378,21 @@ def test_outside_is_dark_and_focus_and_ends_are_visible(framed):
     photo = box(page).locator(".crop-stage")
     page.keyboard.press("Tab")
     expect(photo).to_be_focused()
-    expect(photo).not_to_have_css("box-shadow", "none")
+    ring = photo.evaluate("(e) => getComputedStyle(e).boxShadow")
 
     def grey():  # 네모 밖(10%)과 안(25%)의 밝기
         shot = Image.open(io.BytesIO(photo.screenshot())).convert("L")
         return [shot.getpixel((round(x * shot.width), shot.height // 2)) for x in (0.1, 0.25)]
 
     outside, inside = grey()
-    tap(page, 0.5, 0.5)
+    page.keyboard.press("Enter")
     dark, same = grey()
     assert dark < outside * 0.7 and abs(same - inside) < 5, (outside, dark, inside, same)  # 보내지 않는 곳만 어둡다
     small = button(page, "작게")
-    page.mouse.move(0, 0)
-    before = small.evaluate("(e) => getComputedStyle(e).backgroundColor")
+    page.keyboard.press("Tab")
+    expect(small).to_have_css("box-shadow", ring)  # 회색 상자 위의 다른 버튼과 같은 포커스 링
     for _ in range(3):
-        small.click()
-    page.mouse.move(0, 0)
+        page.keyboard.press("Enter")
     expect(small).to_be_disabled()
-    expect(small).not_to_have_css("background-color", before)
+    expect(small).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+    expect(button(page, "크게")).to_have_css("background-color", "rgb(255, 255, 255)")

@@ -285,6 +285,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
   position: relative; align-self: center; width: min(100%, calc(var(--crop-max) * var(--ratio)));
   padding: 0; overflow: hidden; background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer;
   -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; touch-action: manipulation;  /* 밀면 화면이 움직인다 */
+  -webkit-user-select: none; user-select: none;
 }
 .crop-stage > * { pointer-events: none; }
 .crop-stage img { display: block; width: 100%; height: auto; }
