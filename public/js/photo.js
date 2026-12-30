@@ -57,7 +57,12 @@ function draw(image, [left, top, right, bottom], { width, height }) {
   context.imageSmoothingQuality = "high";  // 크기를 정할 때 잰 사진과 같은 방식
   context.fillStyle = "white";  // JPEG에는 비치는 곳이 없어, 비치는 PNG가 검게 나오지 않게
   context.fillRect(0, 0, width, height);
-  context.drawImage(image, left, top, right - left, bottom - top, 0, 0, width, height);
+  if (image instanceof HTMLImageElement) {  // webkit은 <img>의 네모를 세우기 전 자리로 읽어 다른 곳을 자른다. 전체를 밀어 그리면 맞다
+    const [x, y] = [width / (right - left), height / (bottom - top)];
+    context.drawImage(image, -left * x, -top * y, image.naturalWidth * x, image.naturalHeight * y);
+  } else {
+    context.drawImage(image, left, top, right - left, bottom - top, 0, 0, width, height);
+  }
   return canvas;
 }
 

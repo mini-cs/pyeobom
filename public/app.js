@@ -380,12 +380,17 @@ function photoRow(img, ...text) {
 }
 
 // 네모를 맞추는 사진. 끌거나 화살표로 모서리는 크기를, 안쪽은 자리를 바꾼다. box()는 지금 네모([왼쪽, 위, 오른쪽, 아래], 0 ~ 1).
-// img의 주소는 부른 쪽이 풀어 준다
+// 돌려준 img의 주소는 부른 쪽이 풀어 준다
 async function cropFrame(blob) {
   const img = el("img");
   img.alt = "고른 사진";
   img.src = URL.createObjectURL(blob);
-  await img.decode();
+  try {
+    await img.decode();
+  } catch (e) {
+    URL.revokeObjectURL(img.src);
+    throw e;
+  }
   const stage = el("div", "crop-stage");
   stage.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
   const shade = el("div", "crop-shade");

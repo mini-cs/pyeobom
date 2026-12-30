@@ -274,7 +274,8 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
 .photo-slot { flex: 1; }
 .thread:has(+ .photo-slot:not([hidden])) { flex: none; }
 .photo-row { display: flex; align-items: center; gap: var(--space-3); }
-.photo-thumb { flex: none; width: var(--tile-width); height: auto; max-height: calc(var(--tile-width) * 1.5); object-fit: contain; border-radius: var(--radius-sm); }  /* 세로로 길게 자른 사진이 버튼을 밀어내지 않게 */
+.photo-thumb { flex: none; width: var(--tile-width); height: auto; border-radius: var(--radius-sm); }
+.photo-slot .photo-thumb { max-height: calc(var(--tile-width) * 1.5); object-fit: contain; }  /* 세로로 길게 자른 표시창 사진이 버튼을 밀어내지 않게 */
 .photo-text { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: var(--space-1); line-height: var(--leading-ui); }
 .photo-read { font-size: var(--text-xl); line-height: var(--leading-tight); font-weight: var(--weight-bold); }
 .photo-read.is-sentence { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
