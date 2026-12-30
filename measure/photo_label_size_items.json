@@ -1,0 +1,180 @@
+{
+ "browser": "chromium 156.0.8078.4",
+ "photos": [
+  {
+   "no": 1,
+   "model": "AF80F18D24CN",
+   "source_sha256": "4d21fed8e83119a410e3106a625fbad70b23bbc8b0bb78e978263863892ce990",
+   "2576": {
+    "sha256": "63a6f2bb13dc4eba8c9841c0ee20f7468db35a6fd75735457da2a07c182ba575",
+    "width": 1512,
+    "height": 2016
+   }
+  },
+  {
+   "no": 2,
+   "model": "AF80F18D24CN",
+   "source_sha256": "cb283aad849f86e36f25047b9b89cc364ba4c4438489b086f05d29cab1b7826c",
+   "2576": {
+    "sha256": "81de6776788efabbc4bee71d3a2e569a81d0a306da32c252357c2d1dbceacd34",
+    "width": 1932,
+    "height": 2576
+   }
+  },
+  {
+   "no": 3,
+   "model": "AR60F06D1A1Q",
+   "source_sha256": "d7eda4e7f5c0c7c81825962c30b662d82577057cbab037f8e74335970719a65f",
+   "2576": {
+    "sha256": "b4898327e0d8dc42681e25c81a3f35f78d0a1028c3a335af801221246b6568f5",
+    "width": 2576,
+    "height": 1932
+   }
+  },
+  {
+   "no": 4,
+   "model": "AR60F06D1A1Q",
+   "source_sha256": "499db13ba10fece5f8ec9b52346bcba290e83102142debb366932a10c4ea8d88",
+   "2576": {
+    "sha256": "2d9ec5010eade92095e2709e626f4bd064b6b6c7fed7c90103dd282a577bcc80",
+    "width": 2576,
+    "height": 1932
+   }
+  },
+  {
+   "no": 5,
+   "model": "AW05B5171GWA",
+   "source_sha256": "1851d7ad1e0f68c1cd56b173f9c4a17f23f68c0882bd9afe1bee8fadf3baf932",
+   "2576": {
+    "sha256": "5e2186f153a33bb228d58cc27f97eb519cb2b857a0a9e2981099d775a46bfa28",
+    "width": 1932,
+    "height": 2576
+   }
+  },
+  {
+   "no": 6,
+   "model": "AW05B5171GWA",
+   "source_sha256": "3fc771e1c863d7d4da0f3f1db9641dfc3109227c4c333f488600ff4c4bb8cc0c",
+   "2576": {
+    "sha256": "dd0daf86f60c90f088b671674eb229fe5c3d5612aa227a97c8a8f97582672129",
+    "width": 1932,
+    "height": 2576
+   }
+  },
+  {
+   "no": 7,
+   "model": "FX24GNG",
+   "source_sha256": "6d2e9e741ec373a13ffbe5b56e353f17d9e9c2fb4d27152a3ec07df130e341de",
+   "2576": {
+    "sha256": "3bcb91307c23ed41914ff79674d445a3d277f5a799fa874804c3e519bdf7ddb2",
+    "width": 1512,
+    "height": 2016
+   }
+  },
+  {
+   "no": 8,
+   "model": "FX24GNG",
+   "source_sha256": "2c108a9ddcdb09082ea9ccfc938405c2ea841ddd47bfe16243e4e91644dc18e7",
+   "2576": {
+    "sha256": "ff947f04a1c9d37138b734849bef411cff2af433ace911f5690740e6dfb362ab",
+    "width": 1512,
+    "height": 2016
+   }
+  },
+  {
+   "no": 9,
+   "model": "RH17VTS",
+   "source_sha256": "d71796fd2e138b63cb5391a6f346cd208fa32ebb92e03191201a9b4c35e41a5c",
+   "2576": {
+    "sha256": "e18e85b2443d0d3d79a0573e452f1c39f4132c6ec9bc07e07ef716be3bcb83ab",
+    "width": 1932,
+    "height": 2576
+   }
+  },
+  {
+   "no": 10,
+   "model": "RH17VTS",
+   "source_sha256": "843ffcbca21784dee20e17dd49aa0faf02ed59115eb97f2e887dfc23514f2562",
+   "2576": {
+    "sha256": "13fc317ccb8bf70b771b066fafde3916932fbda6718d0e34ab6d325892705a8a",
+    "width": 1932,
+    "height": 2576
+   }
+  },
+  {
+   "no": 11,
+   "model": "AF80F18D24CN",
+   "source_sha256": "b39dc4d32c18d3fd35817632e8312bc650420622088fff2afe1f13375ea0c447",
+   "1024": {
+    "sha256": "ef723bee7f965c204e209da1a31fddf304bd28f65459256ea2eef690289703dd",
+    "width": 768,
+    "height": 1024
+   },
+   "2576": {
+    "sha256": "9e7ea2b18e7dd8181e5ad4a9df02e2e4ab3985aabd37dee49468dcc53cabd994",
+    "width": 1932,
+    "height": 2576
+   }
+  },
+  {
+   "no": 12,
+   "model": "AR60F06D1A1Q",
+   "source_sha256": "82bb2fde47bdd5bbd2707c1a0a8df913bc871f5a12c24412247aa1537fd2789c",
+   "1024": {
+    "sha256": "4b9564a45588168bab363508f3ada812d090ae72a8de314cd47afa67d04bb607",
+    "width": 1024,
+    "height": 768
+   },
+   "2576": {
+    "sha256": "7701e91da1c6bcd2e62a74cc9edbe0287b2a1da1e25225839df2e9c32e36276f",
+    "width": 2576,
+    "height": 1932
+   }
+  },
+  {
+   "no": 13,
+   "model": "F873SS11E",
+   "source_sha256": "8267cc717322afe51a92a554c52910a7733eff7d3a79e596b8cbaa3d5ecf0167",
+   "1024": {
+    "sha256": "298f255f4278f2b31475868276e63828386e253169a1e1fe3c5234471a9fab46",
+    "width": 768,
+    "height": 1024
+   },
+   "2576": {
+    "sha256": "ee6ad14f75f644bedbe8061bfc8e2e5137dbeeda686762469a13a4cece8b2291",
+    "width": 1932,
+    "height": 2576
+   }
+  },
+  {
+   "no": 14,
+   "model": "RQ48A94Y1AP",
+   "source_sha256": "415ae0313cd2fc8f71e1657beb80f50194a232e3b5590ad86f8e56f0d06bf5e0",
+   "1024": {
+    "sha256": "bebe7b80bf47e60e577ad3505e98b63cd0f077c41b5152f375320d552a2b3fe9",
+    "width": 768,
+    "height": 1024
+   },
+   "2576": {
+    "sha256": "5bbd73467e0b48c5aa8ae0652cbbfd3cb5bbe3ff06f97f7f5ef2ff7e22a6ad8c",
+    "width": 1932,
+    "height": 2576
+   }
+  },
+  {
+   "no": 15,
+   "model": "AW05B5171GWA",
+   "source_sha256": "cbb60e54f9bd737674466dcf620880cc8a6c782e1cbbfa62fbd35ae47ed77455",
+   "1024": {
+    "sha256": "0f5347c26347b9d222f670b68826c0118bac043c7a1183e1ef95f1d23a078ca9",
+    "width": 768,
+    "height": 1024
+   },
+   "2576": {
+    "sha256": "d31516f95bb5be2d9364eaafd5909b92a34c58fb1b236c7c18d488013b9249ef",
+    "width": 1932,
+    "height": 2576
+   }
+  }
+ ]
+}
