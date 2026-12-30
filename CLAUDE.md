@@ -19,7 +19,7 @@ app/catalog/      지원 모델 목록 (/api/models)
 app/retrieval/    임베딩·검색
 app/answer/       프롬프트·AI 호출·답변 검증
 app/ask/          질문 처리 흐름 (/api/ask), 되묻기 후보 (/api/ask/terms)
-app/photo/        사진 글자 읽기 · 코드와 모델 맞추기 (v4.2, 비면 꺼짐)
+app/photo/        사진 글자 읽기 · 코드와 모델 맞추기 (/api/ask/photo, v4.2, 운영은 표시창만)
 app/notify/       알림 주소 (/api/notify, 웹훅 → 메일)
 app/wake/         Supabase 깨우기 (/api/wake, Vercel Cron 하루 3번)
 supabase/         요청 표 구조 (schema.sql, 설명은 db.md)
