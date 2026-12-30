@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { displayQuestion, fitSize, growBox, minutesLeft, PhotoError, sendPhoto, typedQuestion, unlockTime } from "../../../public/js/photo.js";
+import { displayQuestion, fitSize, growBox, minutesLeft, moveBox, PhotoError, sendPhoto, typedQuestion, unlockTime } from "../../../public/js/photo.js";
 
 test("fitSize: 긴 변 1024, 비율 그대로, 작은 사진은 그대로", () => {
   assert.deepEqual(fitSize(4032, 3024), { width: 1024, height: 768 });
@@ -16,6 +16,20 @@ test("growBox: 네모의 10%와 사진의 2% 가운데 큰 쪽만큼 넓히고 �
   near(growBox([0.3, 0.4, 0.7, 0.6]), [0.26, 0.38, 0.74, 0.62]);  // 너비 0.4의 10%, 높이 0.2의 10%
   near(growBox([0.5, 0.5, 0.6, 0.55]), [0.48, 0.48, 0.62, 0.57]);  // 작은 네모는 2%
   near(growBox([0.01, 0, 1, 0.995]), [0, 0, 1, 1]);
+});
+
+test("moveBox: 모서리는 크기를, 안쪽은 자리를 바꾸고 사진 밖으로 나가지 않는다", () => {
+  const near = (box, wanted) => box.forEach((v, i) => assert.ok(Math.abs(v - wanted[i]) < 1e-9, `${box}`));
+  const [start, min] = [[0.2, 0.3, 0.8, 0.7], [0.1, 0.2]];
+  const move = (corner, dx, dy) => moveBox(start, corner, dx, dy, min);
+  near(move(null, 0.1, -0.1), [0.3, 0.2, 0.9, 0.6]);
+  near(move(null, 5, -5), [0.4, 0, 1, 0.4]);  // 크기는 그대로
+  near(move([0, 1], -0.1, 0.1), [0.1, 0.4, 0.8, 0.7]);
+  near(move([2, 3], 0.1, -0.1), [0.2, 0.3, 0.9, 0.6]);
+  near(move([2, 1], 5, -5), [0.2, 0, 1, 0.7]);
+  near(move([0, 3], 5, -5), [0.7, 0.3, 0.8, 0.5]);  // 가장 작은 크기에서 멈춘다
+  near(moveBox([0.4, 0.4, 0.45, 0.5], [0, 1], 0.5, 0.5, min), [0.4, 0.4, 0.45, 0.5]);  // 이미 더 작으면 그대로 둔다
+  assert.deepEqual(start, [0.2, 0.3, 0.8, 0.7]);
 });
 
 test("displayQuestion: 코드와 문장", () => {

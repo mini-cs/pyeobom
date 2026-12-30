@@ -29,6 +29,7 @@ def test_states_are_plan_condition_4_list():
     # 2026-12-27 되묻기(v4.1 Task 3): 못 찾은 답 아래에 새 상자가 생겨 찾는 동안·묻기·고른 뒤·아니에요 뒤 4개를 맨 뒤에 덧붙인다
     # 2026-12-29 사진으로 묻기(v4.2 Task 5): 라벨 8개, 표시창 7개를 맨 뒤에 덧붙인다
     # 2026-12-29 라벨 찍는 안내와 횟수 제한 화면: 라벨 3개, 표시창 4개를 맨 뒤에 덧붙인다
+    # 2026-12-30 네모를 맞추는 상자: 표시창 1개를 맨 뒤에 덧붙인다
     assert list(STATES) == [
         "landing-empty", "landing-recent", "category", "model-washer", "model-aircon",
         "chat-empty", "chat-loading", "chat-answer", "chat-followup", "chat-not-found", "chat-other-brand",
@@ -45,6 +46,7 @@ def test_states_are_plan_condition_4_list():
         "photo-display-unreadable", "photo-display-edit",
         "photo-label-guide", "photo-label-locked", "photo-label-unlocked",
         "photo-display-busy", "photo-display-locked", "photo-display-locked-why", "photo-display-unlocked",
+        "photo-display-crop",
     ]
 
 

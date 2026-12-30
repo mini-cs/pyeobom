@@ -42,10 +42,13 @@ def camera(page):
     return page.get_by_role("button", name="표시창 사진으로 묻기")
 
 
-def choose(page, file):
+def choose(page, file, send=True):
+    """사진을 고르고 네모 안만 보낸다(네모는 test_ui_photo_crop.py가 본다)."""
     with page.expect_file_chooser() as chooser:
         camera(page).click()
     chooser.value.set_files(file)
+    if send:
+        button(page, "네모 안만 보내기").click()
 
 
 def box(page):
@@ -63,7 +66,7 @@ def start(lab, make_photo):
         lab.reply, lab.ask_reply = reply, ask
         page = lab.open(**kw)
         open_chat(page)
-        choose(page, file or make_photo())
+        choose(page, file or make_photo(), send=not file)
         return page
     return go
 
@@ -99,7 +102,7 @@ def test_listed_code_beside_photo_then_asks_once(start, lab):
     page.wait_for_function("document.querySelector('#photo-display-box img').naturalWidth === 1024")
     assert image.bounding_box()["x"] + image.bounding_box()["width"] <= text.bounding_box()["x"]  # 왼쪽 사진, 오른쪽 글자
     assert lab.photos[0]["path"] == f"/api/ask/photo?kind=display&model_id={SAMSUNG}"
-    assert jpeg_size(lab.photos[0]["body"]) == (1024, 768) and b"Exif" not in lab.photos[0]["body"]
+    assert jpeg_size(lab.photos[0]["body"]) == (1024, 384) and b"Exif" not in lab.photos[0]["body"]
     assert lab.asks == []  # 누르기 전에는 찾지 않는다
     button(page, "5C로 찾기").click()
     expect(page.locator(".turn .bubble")).to_have_text(["표시창에 5C 표시가 떠요"])
@@ -188,6 +191,7 @@ def test_unreadable_then_type_or_retake(start, lab, make_photo):
     with page.expect_file_chooser() as chooser:
         button(page, "다시 찍기").click()
     chooser.value.set_files(make_photo())
+    button(page, "네모 안만 보내기").click()
     expect(button(page, "5C로 찾기")).to_be_visible()
     assert len(lab.photos) == 3
 
@@ -214,7 +218,7 @@ def test_loading_is_announced(lab, make_photo):
     choose(page, make_photo())
     expect(page.locator("#chat-status")).to_have_text(LOADING)
     expect(page.locator("#photo-display-box .loading")).to_have_text(LOADING)
-    expect(page.locator("#photo-display-box img")).to_be_visible()  # 읽는 동안에도 고른 사진이 보인다
+    expect(page.locator("#photo-display-box img")).to_be_visible()  # 읽는 동안에도 자른 사진이 보인다
     page.locator("#question").focus()
     lab.go.set()
     expect(button(page, "5C로 찾기")).to_be_visible()
