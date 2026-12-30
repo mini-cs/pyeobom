@@ -193,7 +193,7 @@ def test_unreadable_then_retake(start, lab, make_photo):
     expect(b).to_have_accessible_description(UNREADABLE_NOTE)
     image = b.locator("img")
     expect(image).to_have_attribute("alt", "고른 사진")
-    page.wait_for_function("document.querySelector('#photo-label-box img').naturalWidth === 1024")  # 줄여서 보낸 그 사진
+    page.wait_for_function("document.querySelector('#photo-label-box img').naturalWidth === 2000")  # 보낸 그 사진
     expect(b.get_by_role("button", name="직접 고르기")).to_have_css("background-color", "rgb(255, 255, 255)")
     expect(b.get_by_role("button", name="다시 찍기")).to_have_css("background-color", "rgb(17, 17, 17)")
     photo, title = image.bounding_box(), b.get_by_text(UNREADABLE).bounding_box()
@@ -448,15 +448,15 @@ def test_loading_is_announced(lab, make_photo):
     expect(live).to_have_text("")
 
 
-@pytest.mark.parametrize("size,exif,sent", [((2000, 1500), False, (1024, 768)), ((2000, 1500), True, (768, 1024)),
-                                            ((600, 400), True, (400, 600)), ((1024, 10), False, (1024, 10))])
+@pytest.mark.parametrize("size,exif,sent", [((4032, 3024), False, (2576, 1932)), ((4032, 3024), True, (1932, 2576)),
+                                            ((600, 400), True, (400, 600)), ((2576, 10), False, (2576, 10))])
 def test_sent_photo_is_small_jpeg_without_exif(start, lab, make_photo, size, exif, sent):
     file = make_photo(*size, exif=exif)
     assert (b"Exif" in file["buffer"]) == exif
     page = start(answer("choose"), file)
     assert_box(page, "모델을 하나로 정하지 못했어요", ["직접 고르기"])
     body = lab.photos[0]["body"]
-    assert body[:3] == b"\xff\xd8\xff" and jpeg_size(body) == sent  # 긴 변 1024 이하, 작은 사진은 키우지 않음, 바로 선 방향
+    assert body[:3] == b"\xff\xd8\xff" and jpeg_size(body) == sent  # 긴 변 2576 이하, 작은 사진은 키우지 않음, 바로 선 방향
     assert b"Exif" not in body
 
 
