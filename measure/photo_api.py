@@ -19,6 +19,7 @@ from measure.page_api import DAY_LIMIT, GEMINI_CONFIG, GEMINI_URL, RETRY_SECONDS
 
 OPENAI_TOOLS = {"luna-none": ("gpt-6-luna", "none"), "luna-low": ("gpt-6-luna", "low"), "terra-low": ("gpt-6.1-terra", "low"),
                 "terra-low-1024": ("gpt-6.1-terra", "low")}  # 1024는 줄인 사진을 읽힌다. 나머지 설정은 terra-low와 같다
+# 운영의 read_photo를 그대로 부르므로 2026-12-30부터 라벨은 요청문 v2 · detail original이다. 앞의 비교는 v1 · high였다(결정기록 053)
 KEYS = {"clova": ("CLOVA_OCR_URL", "CLOVA_OCR_SECRET"), "upstage-ocr": ("UPSTAGE_API_KEY",), "gemini-hydrogen": ("GEMINI_API_KEY",)} | {
     tool: ("OPENAI_API_KEY",) for tool in OPENAI_TOOLS}
 TIMEOUT_SECONDS = 15.0

@@ -16,7 +16,7 @@ from app.photo.read import PhotoRead, read_photo
 
 router = APIRouter()
 MAX_BYTES = 2 * 1024 * 1024
-MAX_SIDE = 1100  # 화면은 긴 변 1024로 줄여 보낸다(결정기록 052)
+MAX_SIDE = {"display": 1100, "label": 2650}  # 화면은 긴 변을 표시창 1024, 라벨 2576까지로 줄여 보낸다(결정기록 052 · 053)
 
 
 def enabled_kinds(settings: Settings) -> list[str]:
@@ -70,7 +70,7 @@ async def ask_photo(request: Request, kind: str = "", model_id: str | None = Non
             brand = model["brand"]
         jpeg = await _read_body(request)
         size = jpeg_size(jpeg)
-        if size is None or max(size) > MAX_SIDE:
+        if size is None or max(size) > MAX_SIDE[kind]:
             raise make_error("PHOTO_INVALID")
         return await run_in_threadpool(_read, kind, jpeg, settings, models, brand)
     except AppError as e:
