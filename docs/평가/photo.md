@@ -1543,3 +1543,4 @@
 | `practice-luna-none-160.jsonl` | 32 | 0 | 0.0032544 | `a14232c4074f213ddb12ca48269f36906908263babf13a7cc457a6663d30e645` |
 | `practice-luna-low-160.jsonl` | 32 | 0 | 0.0047974 | `7c0e36bdcc565c5c7eae7414f786fae013ffa2969eff39ab0799031d3e384634` |
 | `crop.jsonl`(terra, 네모 안만 읽기) | 24 | 0 | 0.0292800 | `ef1a8bbbddb61ffa8c01b927c8a8215ab9bd7183ad5adae91fcd464d1a10d194` |
+| `confirm-luna-low-96.jsonl`(규칙 A로 고른 것) | 24 | 0 | 0.0036863 | `53eff02f5b39aa95d7932a2abf3999fcd15a1c9cf6dff5aa50d5a7a59f78c14d` |
