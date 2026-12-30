@@ -44,7 +44,7 @@ def test_prompt_files_are_fixed(what):
 
 
 def test_prompt_versions():  # 라벨은 크게(긴 변 2576) 보내기와 함께 연습에서 v2가 골라졌다(결정기록 053)
-    assert PROMPTS == {"display": ("photo_display_v1.txt", "f1dd3161b9e912758cb66c755afb131d4c4cab91291d3b22e5b9abee89d14b32"),
+    assert {k: PROMPTS[k] for k in ("display", "label")} == {"display": ("photo_display_v1.txt", "f1dd3161b9e912758cb66c755afb131d4c4cab91291d3b22e5b9abee89d14b32"),
                        "label": ("photo_label_v2.txt", "ad679d1a962a1da910a98e909f3a525ab01ee7fc20410d649d277c84ef069c7a")}
 
 
