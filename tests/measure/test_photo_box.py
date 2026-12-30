@@ -89,16 +89,15 @@ def lab(tmp_path, monkeypatch):
             (out / f"blur-{side}" / f"{i}.jpg").write_bytes(data)
             photos.setdefault(i, {})[side] = sha(data)
     (repo / "measure" / "made.json").write_text(json.dumps({"browser": "x", "photos": photos, "crop": {}}), encoding="utf-8")
-    report = "- **규칙 A\n" + "".join(f"| {n} | 자리 | {usd} | | |\n" for n, usd in ((25, "0.0600"), (26, "0.0050"), (28, "0.0480"), (29, "0.0360")))
+    report = "### 고친 요청문의 연습 기준\n| 30 | 자리 | 0.0120 | | |\n"
     (repo / "photo.md").write_text(report, encoding="utf-8")
     client = FakeOpenAI()
     for name, value in {"ROOT": repo, "REPORT": repo / "photo.md"}.items():
         monkeypatch.setattr(pc, name, value)
     for name, value in {"OUT": out, "MADE": repo / "measure" / "made.json", "load_items": lambda: items, "load_env": lambda: None,
-                        "_openai_client": lambda: client, "GEMINI_GAP_SECONDS": 0}.items():
+                        "_openai_client": lambda: client}.items():
         monkeypatch.setattr(pb, name, value)
     monkeypatch.setenv("OPENAI_API_KEY", "fake-key-for-test")
-    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-for-test")
 
     def commit():
         for args in (["add", "measure", "photo.md"], ["commit", "-q", "--allow-empty", "-m", "x"]):
@@ -110,22 +109,22 @@ def lab(tmp_path, monkeypatch):
 
 
 def test_reads_each_blurred_photo_once(lab, capsys):
-    pb.main(["read", "--set", "practice", "--tool", "luna-low-96"])
+    pb.main(["read", "--set", "practice", "--tool", "luna-low-96-v2"])
     assert [s[0] for s in lab.client.sent] == [f"96/{i}" for i in (*SCENE, *PRACTICE)]
     assert {s[1:] for s in lab.client.sent} == {("gpt-6-luna", "low")}
-    row = lab.rows("practice-luna-low-96")[0]
+    row = lab.rows("practice-luna-low-96-v2")[0]
     assert row["id"] == "s01" and row["box"] == [0.4, 0.4, 0.6, 0.5] and row["cost_usd"] == pytest.approx(0.00012) and row["model"] == "answered"
-    assert sha((lab.out / "practice-luna-low-96.jsonl").read_bytes()) in capsys.readouterr().out
+    assert sha((lab.out / "practice-luna-low-96-v2.jsonl").read_bytes()) in capsys.readouterr().out
     with pytest.raises(SystemExit, match="다시"):
-        pb.main(["read", "--set", "practice", "--tool", "luna-low-96"])
+        pb.main(["read", "--set", "practice", "--tool", "luna-low-96-v2"])
     assert len(lab.client.sent) == 32
 
 
 def test_errors_are_not_asked_again(lab):
     request = httpx.Request("POST", "https://example.com")
     lab.client.replies |= {"96/s02": (openai.APITimeoutError(request), 0), "96/s03": (openai.APIConnectionError(request=request), 0), "96/s04": (None, 1000)}
-    pb.main(["read", "--set", "practice", "--tool", "luna-none-96"])
-    rows = {r["id"]: r for r in lab.rows("practice-luna-none-96")}
+    pb.main(["read", "--set", "practice", "--tool", "luna-low-96-v2"])
+    rows = {r["id"]: r for r in lab.rows("practice-luna-low-96-v2")}
     assert len(lab.client.sent) == len(rows) == 32
     assert [rows[i]["reason"] for i in ("s02", "s03", "s04")] == ["timeout", "api_error", "not_found"]
 
@@ -134,38 +133,39 @@ def test_stops_on_payment_error(lab):
     error = openai.APIStatusError("비밀", response=httpx.Response(401, request=httpx.Request("POST", "https://example.com")), body=None)
     lab.client.replies["96/s01"] = (error, 0)
     with pytest.raises(SystemExit) as e:
-        pb.main(["read", "--set", "practice", "--tool", "luna-none-96"])
+        pb.main(["read", "--set", "practice", "--tool", "luna-low-96-v2"])
     assert "비밀" not in str(e.value) and len(lab.client.sent) == 1
 
 
 def test_stops_when_first_photo_is_expensive(lab):
     lab.client.replies["96/s01"] = (RIGHT, 6000)
     with pytest.raises(SystemExit, match="첫 사진"):
-        pb.main(["read", "--set", "practice", "--tool", "luna-none-96"])
+        pb.main(["read", "--set", "practice", "--tool", "luna-low-96-v2"])
     assert len(lab.client.sent) == 1
     with pytest.raises(SystemExit, match="첫 사진"):
-        pb.main(["read", "--set", "practice", "--tool", "luna-none-96"])
+        pb.main(["read", "--set", "practice", "--tool", "luna-low-96-v2"])
     assert len(lab.client.sent) == 1
 
 
 def test_stops_when_the_line_is_spent(lab):
     lab.client.replies |= {f"96/{i}": (RIGHT, 4000) for i in CONFIRM}
+    pb.main(["read", "--set", "practice", "--tool", "luna-low-160-v2"])  # 연습과 옛 확인이 한 줄을 함께 쓴다
     with pytest.raises(SystemExit, match="장부"):
-        pb.main(["read", "--set", "confirm", "--tool", "luna-none-96"])
-    assert len(lab.client.sent) < 24
+        pb.main(["read", "--set", "confirm", "--tool", "luna-low-96-v2"])
+    assert 32 < len(lab.client.sent) < 56
 
 
 @pytest.mark.parametrize("change,why", [("report", "커밋"), ("photo", "해시"), ("code", "커밋")])
 def test_refuses_before_calling(lab, change, why):
     if change == "report":
-        pc.REPORT.write_text("| 26 | 자리 | 0.0050 | | |\n", encoding="utf-8")
+        pc.REPORT.write_text("| 30 | 자리 | 0.0120 | | |\n", encoding="utf-8")
         lab.commit()
     elif change == "photo":
         (lab.out / "blur-96" / "p03.jpg").write_bytes(b"x")
     else:
         (lab.repo / "measure" / "new.py").write_text("x", encoding="utf-8")
     with pytest.raises(SystemExit, match=why):
-        pb.main(["read", "--set", "practice", "--tool", "luna-none-96"])
+        pb.main(["read", "--set", "practice", "--tool", "luna-low-96-v2"])
     assert lab.client.sent == []
 
 
@@ -179,59 +179,58 @@ def read_and_record(lab, set_, tool):
 def test_score_counts_and_chooses(lab, capsys):
     lab.client.replies |= {"96/s01": (CUT, 1000), "96/p01": (CUT, 1000), "96/p02": (CUT, 1000), "96/s05": ((0, 0, 1000, 1000), 1000),
                            "160/s02": (None, 1000), "160/p05": (openai.APITimeoutError(httpx.Request("POST", "https://example.com")), 0)}
-    for tool in ("luna-none-96", "luna-low-160"):
+    for tool in ("luna-low-96-v2", "luna-low-160-v2"):
         read_and_record(lab, "practice", tool)
     capsys.readouterr()
     pb.main(["score", "--set", "practice"])
     out = capsys.readouterr().out
-    assert "| `luna-none-96` | 28 · 3 · 1 · 0 | 14 · 1 · 1 · 0 | 14 · 2 · 0 · 0 | s01, p01, p02 |" in out
-    assert "| `luna-low-160` | 30 · 0 · 0 · 2 | 15 · 0 · 0 · 1 | 15 · 0 · 0 · 1 | 없음 |" in out
-    assert "고른 것: luna-low-160" in out
+    assert "| `luna-low-96-v2` | 28 · 3 · 1 · 0 | 14 · 1 · 1 · 0 | 14 · 2 · 0 · 0 | s01, p01, p02 |" in out
+    assert "| `luna-low-160-v2` | 30 · 0 · 0 · 2 | 15 · 0 · 0 · 1 | 15 · 0 · 0 · 1 | 없음 |" in out
+    assert "고른 것" not in out  # 옛 확인까지 넘어야 고른다
+
+
+def test_v2_must_pass_both_sets(lab, capsys):
+    for tool in ("luna-low-96-v2", "luna-low-160-v2"):
+        read_and_record(lab, "practice", tool)
+    lab.client.replies |= {f"96/{i}": (None, 1000) for i in CONFIRM[:5]}
+    read_and_record(lab, "confirm", "luna-low-160-v2")
+    read_and_record(lab, "confirm", "luna-low-96-v2")
+    capsys.readouterr()
+    pb.main(["score", "--set", "confirm"])
+    assert "고른 것: luna-low-160-v2" in capsys.readouterr().out
+
+
+def test_v2_picks_the_more_blurred():
+    good, bad = {"luna-low-160-v2": tally(32, 0, 1), "luna-low-96-v2": tally(27, 2, 3000)}, tally(0, 0, 1)
+    confirm = {"luna-low-96-v2": tally(20, 2, 3000), "luna-low-160-v2": tally(24, 0, 1), "luna-low-96": tally(24, 0, 1)}
+    assert pb.choose_v2(good, confirm) == "luna-low-96-v2"
+    assert pb.choose_v2(good, confirm | {"luna-low-96-v2": bad}) == "luna-low-160-v2"
+    assert pb.choose_v2(good, {}) is None and pb.choose(good) is None  # 규칙 A는 v1만 고른다
+
+
+@pytest.mark.parametrize("tool", ["luna-low-96", "terra-low-160", "gemini-3.1-flash-lite-96"])
+def test_v1_names_are_not_called_with_the_new_prompt(lab, tool):
+    with pytest.raises(SystemExit):
+        pb.main(["read", "--set", "practice", "--tool", tool])
+    assert lab.client.sent == []
+
+
+def test_sheet_keeps_what_is_there(tmp_path):
+    path = tmp_path / "sheet.jpg"
+    path.write_bytes(b"x")
+    pb._sheet([], path)
+    assert path.read_bytes() == b"x"
 
 
 def test_score_needs_the_recorded_file(lab):
-    pb.main(["read", "--set", "practice", "--tool", "luna-none-96"])
+    pb.main(["read", "--set", "practice", "--tool", "luna-low-96-v2"])
     with pytest.raises(SystemExit, match="SHA-256"):
         pb.main(["score", "--set", "practice"])
 
 
 def test_confirm_only_after_the_chosen_one(lab, capsys):
-    read_and_record(lab, "confirm", "luna-none-96")
+    read_and_record(lab, "confirm", "luna-low-96-v2")
     capsys.readouterr()
     pb.main(["score", "--set", "confirm"])
-    assert "| `luna-none-96` | 24 · 0 · 0 · 0 |" in capsys.readouterr().out
+    assert "| `luna-low-96-v2` | 24 · 0 · 0 · 0 |" in capsys.readouterr().out
 
-
-# ── Gemini ──
-def gemini(lab, monkeypatch, reply):
-    seen = []
-
-    def handler(request):
-        seen.append(request)
-        return reply(len(seen))
-    monkeypatch.setattr(pb, "_gemini_client", lambda: httpx.Client(transport=httpx.MockTransport(handler)))
-    return seen
-
-
-def test_gemini_same_photo_prompt_and_schema(lab, monkeypatch):
-    body = {"candidates": [{"content": {"parts": [{"text": json.dumps(dict(found=True, left=400, top=400, right=600, bottom=500))}]}}],
-            "modelVersion": "gemini-x", "usageMetadata": {"promptTokenCount": 5}}
-    seen = gemini(lab, monkeypatch, lambda n: httpx.Response(200, json=body))
-    pb.main(["read", "--set", "practice", "--tool", "gemini-3.5-flash-lite-160"])
-    assert len(seen) == 32 and seen[0].url.path.endswith("/models/gemini-3.5-flash-lite:generateContent")
-    sent = json.loads(seen[0].content)
-    assert base64.b64decode(sent["contents"][0]["parts"][0]["inlineData"]["data"]) == b"160/s01"
-    assert sent["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "minimal"}
-    assert "fake-key" not in str(seen[0].url)
-    assert lab.rows("practice-gemini-3.5-flash-lite-160")[0]["box"] == [0.4, 0.4, 0.6, 0.5]
-
-
-def test_gemini_day_limit_stops_and_is_not_scored(lab, monkeypatch, capsys):
-    seen = gemini(lab, monkeypatch, lambda n: httpx.Response(429, text="비밀 GenerateRequestsPerDayPerProject"))
-    with pytest.raises(SystemExit) as e:
-        pb.main(["read", "--set", "practice", "--tool", "gemini-3.1-flash-lite-96"])
-    assert "하루 한도" in str(e.value) and "비밀" not in str(e.value) and len(seen) == 1
-    read_and_record(lab, "practice", "luna-none-96")
-    capsys.readouterr()
-    pb.main(["score", "--set", "practice"])
-    assert "| `gemini" not in capsys.readouterr().out

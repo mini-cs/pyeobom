@@ -35,7 +35,7 @@ def find(text):
 
 
 def test_prompt_is_the_measured_one():
-    assert PROMPTS["box"] == ("photo_box_v1.txt", "8688c8e13401eb843f37df4c2dd797323b8e2edccde57d9759dda75010288994")
+    assert PROMPTS["box"] == ("photo_box_v2.txt", "515a90db183cae1ed43b6b57bd433c3d99755e7bda61e8d749fabe06c9ae6599")
     assert prompt_sha256("box") == PROMPTS["box"][1]
 
 
