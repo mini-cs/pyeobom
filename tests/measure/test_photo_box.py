@@ -89,7 +89,7 @@ def lab(tmp_path, monkeypatch):
             (out / f"blur-{side}" / f"{i}.jpg").write_bytes(data)
             photos.setdefault(i, {})[side] = sha(data)
     (repo / "measure" / "made.json").write_text(json.dumps({"browser": "x", "photos": photos, "crop": {}}), encoding="utf-8")
-    report = "### 고친 요청문의 연습 기준\n| 30 | 자리 | 0.0120 | | |\n"
+    report = "### 고친 요청문의 연습 기준\n| 30 | 자리 | 0.0140 | | |\n"
     (repo / "photo.md").write_text(report, encoding="utf-8")
     client = FakeOpenAI()
     for name, value in {"ROOT": repo, "REPORT": repo / "photo.md"}.items():
@@ -148,7 +148,7 @@ def test_stops_when_first_photo_is_expensive(lab):
 
 
 def test_stops_when_the_line_is_spent(lab):
-    lab.client.replies |= {f"96/{i}": (RIGHT, 4000) for i in CONFIRM}
+    lab.client.replies |= {f"96/{i}": (RIGHT, 4500) for i in CONFIRM}
     pb.main(["read", "--set", "practice", "--tool", "luna-low-160-v2"])  # 연습과 옛 확인이 한 줄을 함께 쓴다
     with pytest.raises(SystemExit, match="장부"):
         pb.main(["read", "--set", "confirm", "--tool", "luna-low-96-v2"])
@@ -158,7 +158,7 @@ def test_stops_when_the_line_is_spent(lab):
 @pytest.mark.parametrize("change,why", [("report", "커밋"), ("photo", "해시"), ("code", "커밋")])
 def test_refuses_before_calling(lab, change, why):
     if change == "report":
-        pc.REPORT.write_text("| 30 | 자리 | 0.0120 | | |\n", encoding="utf-8")
+        pc.REPORT.write_text("| 30 | 자리 | 0.0140 | | |\n", encoding="utf-8")
         lab.commit()
     elif change == "photo":
         (lab.out / "blur-96" / "p03.jpg").write_bytes(b"x")

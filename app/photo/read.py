@@ -17,7 +17,7 @@ log = logging.getLogger(__name__)
 PROMPT_DIR = Path(__file__).parent / "prompts"
 PROMPTS = {"display": ("photo_display_v1.txt", "f1dd3161b9e912758cb66c755afb131d4c4cab91291d3b22e5b9abee89d14b32"),
            "label": ("photo_label_v2.txt", "ad679d1a962a1da910a98e909f3a525ab01ee7fc20410d649d277c84ef069c7a"),
-           "box": ("photo_box_v1.txt", "8688c8e13401eb843f37df4c2dd797323b8e2edccde57d9759dda75010288994")}  # SHA-256(LF)
+           "box": ("photo_box_v2.txt", "515a90db183cae1ed43b6b57bd433c3d99755e7bda61e8d749fabe06c9ae6599")}  # SHA-256(LF)
 DETAIL = {"display": "high", "label": "original"}  # 앞 판의 문서에는 high가 큰 사진을 줄인다고 적혀 있다(이 모델은 확인하지 못함). 결정기록 053
 MAX_CODE, MAX_SENTENCE, MAX_NAMES = 4, 40, 3
 

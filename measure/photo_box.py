@@ -1,6 +1,7 @@
-"""흐리게 줄인 사진에서 AI가 표시창 자리를 찾는지, 네모 안만 자른 사진을 terra가 읽는지 잰다(계획 Task 8 Step 2-2).
+"""흐리게 줄인 사진에서 AI가 표시창 자리를 찾는지, 네모 안만 자른 사진을 terra가 읽는지 잰다(계획 Task 8 Step 2-2, 2-4).
 
-자료 · 세는 법 · 규칙은 docs/평가/photo.md의 "네모를 AI가 잡고 네모 안만 읽히기 전에 정한 것"에 고정했다.
+자료 · 세는 법 · 규칙은 docs/평가/photo.md의 "네모를 AI가 잡고 네모 안만 읽히기 전에 정한 것"과
+"고친 요청문으로 표시창 자리를 다시 찾기 전에 정한 것"에 고정했다. 이름 끝이 -v2인 도구만 부른다. 나머지는 요청문 v1로 이미 잰 것이라 세기만 한다.
 사진과 읽은 글은 measure/out/photo_read/box/(git 밖)에만 둔다. 화면에는 숫자와 사진 번호만 낸다.
 CLI: python -m measure.photo_box prepare | read --set practice|confirm --tool <도구> | score --set practice|confirm | sheet
      | read-crop | score-crop
@@ -15,21 +16,18 @@ import time
 import zipfile
 from pathlib import Path
 
-import httpx
 import openai
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
-from app.photo.box import MAX_OUTPUT_TOKENS, SCHEMA, TIMEOUT_S, find_box, parse_box
+from app.photo.box import TIMEOUT_S, find_box
 from app.photo.jpeg import jpeg_size
-from app.photo.read import prompt_text
 from ingest.__main__ import load_env
 from ingest.page_reader import CAP_USD, MODELS
 from measure import photo_compare
 from measure import photo_confirm as pc
 from measure.a11y import serve_public
 from measure.budget import check_budget
-from measure.page_api import DAY_LIMIT
 from measure.photo_api import _Recorder
 from measure.photo_compare import RESULTS as READ_RESULTS
 from measure.photo_compare import final_rows, picked
@@ -45,12 +43,10 @@ SIDES = (96, 160)
 LUNA, TERRA = "gpt-6-luna", "gpt-6.1-terra"
 GEMINI = ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite")
 TOOLS = {f"luna-{effort}-{side}": (LUNA, effort, side) for side in SIDES for effort in ("none", "low")} | {"terra-low-160": (TERRA, "low", 160)} | {
-    f"{model}-{side}": (model, "minimal", side) for model in GEMINI for side in SIDES}
-LEDGER = {("practice", LUNA): "| 25 |", ("confirm", LUNA): "| 26 |", ("practice", TERRA): "| 28 |", ("confirm", TERRA): "| 29 |"}
-CROP_LEDGER, RULE = "| 27 |", "**규칙 A"
+    f"{model}-{side}": (model, "minimal", side) for model in GEMINI for side in SIDES} | {f"luna-low-{side}-v2": (LUNA, "low", side) for side in SIDES}
+V2 = tuple(tool for tool in TOOLS if tool.endswith("-v2"))
+LEDGER, CROP_LEDGER, RULE = "| 30 |", "| 27 |", "### 고친 요청문의 연습 기준"  # 연습과 옛 확인이 30번을 함께 쓴다
 FIRST_USD = {LUNA: 0.0005, TERRA: 0.0025}  # 첫 사진이 넘으면 멈춘다
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
-GEMINI_GAP_SECONDS = 6.5  # 부름 사이. 분당 한도에 걸리지 않게
 RESULTS = ("맞음", "잘림", "넓음", "못 찾음")
 RIGHT_MIN, CUT_MAX, MEAN_MS_MAX = {"practice": 27, "confirm": 20}, 2, 3000
 TIMEOUT_MS = TIMEOUT_S * 1000
@@ -147,10 +143,6 @@ def _openai_client():
     return openai.OpenAI(api_key=os.environ.get("OPENAI_API_KEY") or "없음", timeout=TIMEOUT_S, max_retries=0)
 
 
-def _gemini_client() -> httpx.Client:
-    return httpx.Client()
-
-
 def _ask_openai(jpeg: bytes, model: str, effort: str, client) -> dict:
     recorder = _Recorder(client)
     r = find_box(jpeg, api_key="", model=model, effort=effort, client=recorder)
@@ -164,38 +156,12 @@ def _ask_openai(jpeg: bytes, model: str, effort: str, client) -> dict:
     return {"box": r.box, "reason": r.reason, "usage": r.usage, "cost_usd": cost, "model": recorder.model}
 
 
-def _ask_gemini(jpeg: bytes, model: str, effort: str, client: httpx.Client) -> dict:
-    body = {"systemInstruction": {"parts": [{"text": prompt_text("box")}]},
-            "contents": [{"role": "user", "parts": [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(jpeg).decode()}}]}],
-            "generationConfig": {"thinkingConfig": {"thinkingLevel": effort}, "mediaResolution": "MEDIA_RESOLUTION_HIGH",
-                                 "maxOutputTokens": MAX_OUTPUT_TOKENS,
-                                 "responseFormat": {"text": {"mimeType": "APPLICATION_JSON", "schema": SCHEMA}}}}
-    try:
-        res = client.post(GEMINI_URL.format(model), headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=TIMEOUT_S)
-    except httpx.TimeoutException:
-        return {"box": None, "reason": "timeout"}
-    except httpx.TransportError as e:
-        return {"box": None, "reason": "api_error", "error": type(e).__name__}
-    if res.status_code == 429 and "PerDay" in res.text:
-        raise SystemExit(f"{model}: {DAY_LIMIT}")
-    if not res.is_success and (400 <= res.status_code < 429):
-        raise SystemExit(f"{model}: HTTP {res.status_code}(요청이나 인증이 잘못되어 멈춤)")
-    if not res.is_success:
-        return {"box": None, "reason": "api_error", "error": f"HTTP {res.status_code}"}
-    data = res.json()
-    parts = (((data.get("candidates") or [{}])[0]).get("content") or {}).get("parts") or []
-    usage = data.get("usageMetadata") or {}
-    r = parse_box("".join(p.get("text", "") for p in parts if not p.get("thought")),
-                  {"input_tokens": usage.get("promptTokenCount"), "output_tokens": usage.get("candidatesTokenCount")})
-    return {"box": r.box, "reason": r.reason, "usage": r.usage, "cost_usd": 0, "model": data.get("modelVersion")}
-
-
 def _path(set_: str, tool: str) -> Path:
     return OUT / f"{set_}-{tool}.jsonl"
 
 
-def _spent(set_: str, model: str) -> float:
-    return sum(r.get("cost_usd", 0) for tool, (m, *_) in TOOLS.items() if m == model for r in pc.read_rows(_path(set_, tool)))
+def _spent() -> float:
+    return sum(r.get("cost_usd", 0) for set_ in ("practice", "confirm") for tool in V2 for r in pc.read_rows(_path(set_, tool)))
 
 
 def _committed_report() -> str:
@@ -215,14 +181,14 @@ def _limit(mark: str) -> float:
 
 
 def _check_first(rows: list[dict], model: str) -> None:
-    if rows and rows[0].get("cost_usd", 0) > FIRST_USD.get(model, 0):
-        raise SystemExit(f"첫 사진 {rows[0]['cost_usd']:.7f}달러가 {FIRST_USD.get(model, 0)}달러를 넘어 멈춤")
+    if rows and rows[0].get("cost_usd", 0) > FIRST_USD[model]:
+        raise SystemExit(f"첫 사진 {rows[0]['cost_usd']:.7f}달러가 {FIRST_USD[model]}달러를 넘어 멈춤")
 
 
 def read(set_: str, tool: str) -> None:
     print(f"커밋 {pc._check_committed()}")
     model, effort, side = TOOLS[tool]
-    limit = float("inf") if model in GEMINI else _limit(LEDGER[set_, model])
+    limit = _limit(LEDGER)
     made, ids, path = json.loads(MADE.read_text(encoding="utf-8"))["photos"], list(_set(set_)), _path(set_, tool)
     photos = {i: (OUT / f"blur-{side}" / f"{i}.jpg").read_bytes() for i in ids}
     if bad := [i for i in ids if pc._sha(photos[i]) != made[i][str(side)]]:
@@ -232,19 +198,17 @@ def read(set_: str, tool: str) -> None:
         raise SystemExit(f"{tool}: 이미 다 불렀으므로 다시 부르지 않음")
     _check_first(pc.read_rows(path), model)
     load_env()
-    client, ask = (_gemini_client(), _ask_gemini) if model in GEMINI else (_openai_client(), _ask_openai)
+    client = _openai_client()
     try:
         for i in [i for i in ids if i not in done]:
             start = time.perf_counter()
-            row = ask(photos[i], model, effort, client)
+            row = _ask_openai(photos[i], model, effort, client)
             ms = round((time.perf_counter() - start) * 1000)
             with path.open("a", encoding="utf-8", newline="\n") as f:
                 f.write(json.dumps({"id": i} | row | {"ms": ms}, ensure_ascii=False) + "\n")
             _check_first(pc.read_rows(path), model)
-            if model not in GEMINI and _spent(set_, model) > limit:
-                raise SystemExit(f"지금까지 {_spent(set_, model):.7f}달러가 장부의 예상 {limit:.4f}달러를 넘어 멈춤")
-            if model in GEMINI:
-                time.sleep(max(0, GEMINI_GAP_SECONDS - ms / 1000))
+            if _spent() > limit:
+                raise SystemExit(f"지금까지 {_spent():.7f}달러가 장부의 예상 {limit:.4f}달러를 넘어 멈춤")
     finally:
         client.close()
     rows = pc.read_rows(path)
@@ -294,9 +258,14 @@ def passes(set_: str, t: dict) -> bool:
 
 
 def choose(tallies: dict[str, dict]) -> str | None:
-    """규칙 A: 넘은 luna 가운데 흐린 쪽 먼저, 잘림이 적은 것, 맞음이 많은 것, 싼 것."""
-    ok = [tool for tool, t in tallies.items() if tool.startswith("luna") and passes("practice", t)]
+    """규칙 A(요청문 v1): 넘은 luna 가운데 흐린 쪽 먼저, 잘림이 적은 것, 맞음이 많은 것, 싼 것."""
+    ok = [tool for tool, t in tallies.items() if tool.startswith("luna") and tool not in V2 and passes("practice", t)]
     return min(ok, key=lambda tool: (TOOLS[tool][2], len(tallies[tool]["잘림"]), -len(tallies[tool]["맞음"]), tallies[tool]["usd"]), default=None)
+
+
+def choose_v2(practice: dict[str, dict], confirm: dict[str, dict]) -> str | None:
+    """고친 요청문: 연습과 옛 확인을 모두 넘은 것 가운데 더 흐린 쪽(V2가 흐린 순서다)."""
+    return next((tool for tool in V2 if all(tool in t and passes(set_, t[tool]) for set_, t in (("practice", practice), ("confirm", confirm)))), None)
 
 
 def _finished(set_: str) -> dict[str, dict]:
@@ -324,11 +293,15 @@ def score(set_: str) -> None:
               f"| {'넘음' if passes(set_, t) else '못 넘음'} |")
     for tool, t in tallies.items():
         print(f"- `{tool}` 못 찾음: {', '.join(t['못 찾음']) or '없음'} / 넓음: {', '.join(t['넓음']) or '없음'}")
-    if set_ == "practice":
-        print(f"고른 것: {choose(tallies) or '없음(규칙 D로 간다)'}")
+    if set_ == "practice" and not set(tallies) <= set(V2):
+        print(f"고른 것(v1, 규칙 A): {choose(tallies) or '없음(규칙 D로 간다)'}")
+    if set_ == "confirm" and set(tallies) & set(V2):
+        print(f"고른 것: {choose_v2(_finished('practice'), tallies) or '없음(한 번 누르기만 넣는다)'}")
 
 
 def _sheet(cells: list[tuple[Path, str, list | None, str]], path: Path, columns: int = 8, size: int = 230) -> None:
+    if path.exists():
+        return  # 해시를 보고한 그림은 덮지 않는다
     rows = -(-len(cells) // columns)
     sheet = Image.new("RGB", (columns * size, rows * (size + 18)), "white")
     draw = ImageDraw.Draw(sheet)
@@ -395,7 +368,7 @@ def main(argv: list[str] | None = None) -> None:
         sub.add_parser(name)
     for name in ("read", "score"):
         sub.add_parser(name).add_argument("--set", choices=("practice", "confirm"), required=True)
-    sub.choices["read"].add_argument("--tool", choices=tuple(TOOLS), required=True)
+    sub.choices["read"].add_argument("--tool", choices=V2, required=True)
     a = p.parse_args(argv)
     if a.command == "read":
         read(a.set, a.tool)
