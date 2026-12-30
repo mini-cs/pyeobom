@@ -6,7 +6,7 @@ import { wheelToScroll } from "./js/wheel.js";
 import { docLinks, evidenceLabel, groupCitations, offerText, warnings } from "./js/evidence.js";
 import { parentHash } from "./js/nav.js";
 import { mergePicked, replaceTurn, ro, searchedQuestion, withRo } from "./js/reask.js";
-import { BUSY, cropPhoto, displayQuestion, LABEL_MAX_SIDE, minutesLeft, moveBox, PhotoError, sendPhoto, shrinkPhoto, typedQuestion } from "./js/photo.js";
+import { BUSY, cropPhoto, displayQuestion, LABEL_MAX_SIDE, minutesLeft, PhotoError, scaleBox, sendPhoto, shrinkPhoto, tapBox, typedQuestion } from "./js/photo.js";
 import {
   findExistingModel, hasSavedLogin, LOGIN_REQUIRED, requestErrorMessage, requestRow, requestView, sortRequests, summarizeRequests,
   UNAVAILABLE, validateRequest,
@@ -233,7 +233,8 @@ const PHOTO = {
   read: "이렇게 읽었어요", unlisted: "설명서 목록에 없는 글자예요", unreadable: "글자를 읽지 못했어요",
   edit: "고치기", write: "직접 적기", editTitle: "읽은 글자 고치기", field: "표시창에 보이는 글자", blank: "글자를 적어 주세요",
   rule: "사진은 10분에 5번까지 읽을 수 있어요", unlocked: "이제 사진을 읽을 수 있어요",
-  frame: "네모를 표시창에 맞춰 주세요", frameNote: "네모 안만 AI에 보내요. 글자가 잘리지 않게 맞춰 주세요", send: "네모 안만 보내기",
+  tap: "사진에서 표시창을 한 번 눌러 주세요", tapNote: "누른 곳 둘레만 AI에 보내요", send: "네모 안만 보내기",
+  framed: "표시창이 네모 안에 있나요?", framedNote: "아니면 표시창을 다시 눌러 주세요",
 };
 const PHOTO_WAIT_MS = 30_000;  // 서버의 읽기 제한 15초에 느린 휴대폰 인터넷으로 올리는 시간을 더함
 
@@ -379,9 +380,9 @@ function photoRow(img, ...text) {
   return row;
 }
 
-// 네모를 맞추는 사진. 끌거나 화살표로 모서리는 크기를, 안쪽은 자리를 바꾼다. box()는 지금 네모([왼쪽, 위, 오른쪽, 아래], 0 ~ 1).
-// 돌려준 img의 주소는 부른 쪽이 풀어 준다
-async function cropFrame(blob) {
+// 한 번 누르면 그 둘레에 네모가 놓이는 사진. 키보드로는 Enter · Space로 가운데에 놓고 화살표로 옮긴다. 네모가 바뀔 때마다 changed를 부른다.
+// box()는 지금 네모([왼쪽, 위, 오른쪽, 아래], 0 ~ 1), sizes는 크기 버튼 줄. 돌려준 img의 주소는 부른 쪽이 풀어 준다
+async function cropFrame(blob, changed) {
   const img = el("img");
   img.alt = "고른 사진";
   img.src = URL.createObjectURL(blob);
@@ -391,46 +392,41 @@ async function cropFrame(blob) {
     URL.revokeObjectURL(img.src);
     throw e;
   }
-  const stage = el("div", "crop-stage");
-  stage.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
-  const shade = el("div", "crop-shade");
-  shade.append(el("div", "crop-hole"));
-  const crop = el("div", "crop");
-  stage.append(img, shade, crop);
-  let box = [0.1, 0.3, 0.9, 0.7];
-  const set = (next) => {
-    box = next;
-    ["left", "top", "right", "bottom"].forEach((side, i) => stage.style.setProperty(`--${side}`, `${(i < 2 ? box[i] : 1 - box[i]) * 100}%`));
+  const ratio = img.naturalWidth / img.naturalHeight;
+  const stage = el("button", "crop-stage");
+  stage.type = "button";
+  stage.style.setProperty("--ratio", ratio);
+  const crop = el("span", "crop");
+  crop.hidden = true;
+  stage.append(img, crop);
+  let at = null;  // 누른 곳
+  let percent = 100;
+  let box = null;
+  const sizes = el("div", "photo-actions crop-sizes");
+  sizes.hidden = true;
+  const buttons = [["작게", -1], ["크게", 1]].map(([name, step]) => [photoButton(name, () => { percent = scaleBox(percent, step); draw(); }), step]);
+  sizes.append(el("span", "photo-note", "네모 크기"), ...buttons.map(([button]) => button));
+  const draw = () => {
+    box = tapBox(at, ratio, percent);
+    ["left", "top", "right", "bottom"].forEach((side, i) => crop.style.setProperty(side, `${(i < 2 ? box[i] : 1 - box[i]) * 100}%`));
+    for (const [button, step] of buttons) button.setAttribute("aria-disabled", scaleBox(percent, step) === percent);
+    crop.hidden = sizes.hidden = false;
+    changed();
   };
-  set(box);
-  let held = null;  // 끌고 있는 { id, x, y, box }. 둘째 손가락은 받지 않는다
-  const parts = [["네모 옮기기", null, "crop-move"], ["왼쪽 위 모서리", [0, 1]], ["오른쪽 위 모서리", [2, 1]], ["왼쪽 아래 모서리", [0, 3]], ["오른쪽 아래 모서리", [2, 3]]];
-  for (const [name, corner, look] of parts) {
-    const part = el("button", look ?? `crop-corner ${corner[0] ? "is-right" : "is-left"} ${corner[1] === 3 ? "is-bottom" : "is-top"}`);
-    part.type = "button";
-    part.setAttribute("aria-label", name);
-    const move = (from, dx, dy) => {
-      const min = parseFloat(getComputedStyle(stage).getPropertyValue("--crop-min"));
-      set(moveBox(from, corner, dx, dy, [min / img.clientWidth, min / img.clientHeight]));
-    };
-    part.addEventListener("pointerdown", (e) => {
-      if (held || e.button) return;
-      held = { id: e.pointerId, x: e.clientX, y: e.clientY, box };
-      part.setPointerCapture(e.pointerId);
-    });
-    part.addEventListener("pointermove", (e) => {
-      if (held?.id === e.pointerId) move(held.box, (e.clientX - held.x) / img.clientWidth, (e.clientY - held.y) / img.clientHeight);
-    });
-    part.addEventListener("lostpointercapture", (e) => { if (held?.id === e.pointerId) held = null; });  // 손을 떼거나 끊겼을 때
-    part.addEventListener("keydown", (e) => {
-      const step = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] }[e.key];
-      if (!step) return;
-      e.preventDefault();  // 화면이 함께 밀리지 않게
-      move(box, ...step);
-    });
-    crop.append(part);
-  }
-  return { stage, img, box: () => box };
+  stage.addEventListener("click", (e) => {
+    if (!e.detail && box) return;  // 키보드(detail 0)로는 이미 놓은 네모를 되돌리지 않는다
+    const photo = img.getBoundingClientRect();
+    at = e.detail ? [(e.clientX - photo.left) / photo.width, (e.clientY - photo.top) / photo.height] : [0.5, 0.5];
+    draw();
+  });
+  stage.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0], ArrowUp: [0, -0.05], ArrowDown: [0, 0.05] }[e.key];
+    if (!step || !box) return;
+    e.preventDefault();  // 화면이 함께 밀리지 않게
+    at = [(box[0] + box[2]) / 2 + step[0], (box[1] + box[3]) / 2 + step[1]];
+    draw();
+  });
+  return { stage, sizes, img, box: () => box };
 }
 
 // 그 자리에 있던 포커스만 상자로 옮긴다(제목이 읽힌다). 그사이 다른 곳을 쓰고 있으면 옮기지 않고 알림 칸으로만 알린다
@@ -619,14 +615,25 @@ function editShot(text) {
   input.focus();
 }
 
-// 보내기 전에 사진을 보여 주고 네모를 맞추게 한다(사용자 결정 (327)). 버튼을 누르기 전에는 아무것도 보내지 않는다
+// 보내기 전에 사진을 보여 주고 표시창을 한 번 누르게 한다(사용자 결정 (327) · (331)). 버튼을 누르기 전에는 아무것도 보내지 않는다
 async function frameDisplay(file) {
   clearShot();
   const mine = shot = { stop: new AbortController(), img: null };
+  const title = el("p", "reask-title", PHOTO.tap);
+  const note = Object.assign(el("p", "photo-note", PHOTO.tapNote), { id: "photo-display-note" });
+  const send = photoButton(PHOTO.send, () => cropDisplay(file, frame.box()), true);
+  send.disabled = true;
   let frame = null;
   let error = null;
   try {
-    frame = await cropFrame(await shrinkPhoto(file));
+    frame = await cropFrame(await shrinkPhoto(file), () => {
+      if (!send.disabled) return;  // 글은 네모가 처음 놓일 때만 바꾸고 한 번 알린다
+      send.disabled = false;
+      title.textContent = ui.status.textContent = PHOTO.framed;
+      note.textContent = PHOTO.framedNote;
+      box.setAttribute("aria-label", PHOTO.framed);
+      box.scrollIntoView({ block: "nearest" });
+    });
   } catch (e) {
     error = e;
   }
@@ -638,9 +645,7 @@ async function frameDisplay(file) {
   ui.suggestions.hidden = true;
   if (error) return showShotFailure(error instanceof PhotoError ? error.message : new PhotoError("open").message, retakeShot());
   mine.img = frame.img;
-  const note = Object.assign(el("p", "photo-note", PHOTO.frameNote), { id: "photo-display-note" });
-  const box = photoBox(PHOTO.frame, el("p", "reask-title", PHOTO.frame), frame.stage, note,
-    photoActions(retakeShot(), photoButton(PHOTO.send, () => cropDisplay(file, frame.box()), true)));
+  const box = photoBox(PHOTO.tap, title, frame.stage, note, frame.sizes, photoActions(retakeShot(), send));
   box.setAttribute("aria-describedby", note.id);
   placeShot(box);
 }

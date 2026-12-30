@@ -107,7 +107,7 @@ def test_listed_code_beside_photo_then_asks_once(start, lab):
     page.wait_for_function("document.querySelector('#photo-display-box img').naturalWidth === 1024")
     assert image.bounding_box()["x"] + image.bounding_box()["width"] <= text.bounding_box()["x"]  # 왼쪽 사진, 오른쪽 글자
     assert lab.photos[0]["path"] == f"/api/ask/photo?kind=display&model_id={SAMSUNG}"
-    assert jpeg_size(lab.photos[0]["body"]) == (1024, 384) and b"Exif" not in lab.photos[0]["body"]
+    assert jpeg_size(lab.photos[0]["body"]) == (1024, 512) and b"Exif" not in lab.photos[0]["body"]
     assert lab.asks == []  # 누르기 전에는 찾지 않는다
     button(page, "5C로 찾기").click()
     expect(page.locator(".turn .bubble")).to_have_text(["표시창에 5C 표시가 떠요"])

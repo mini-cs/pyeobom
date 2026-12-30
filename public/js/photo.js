@@ -112,24 +112,16 @@ export function growBox([left, top, right, bottom]) {
   return [Math.max(0, left - x), Math.max(0, top - y), Math.min(1, right + x), Math.min(1, bottom + y)];
 }
 
-// 네모를 dx, dy(사진에 대한 비율)만큼 옮긴다. corner는 잡은 모서리의 자리([0 왼쪽 | 2 오른쪽, 1 위 | 3 아래]), null이면 통째로.
-// 사진 밖으로 나가지 않고, min([너비, 높이])보다 작아지지 않는다
-export function moveBox(box, corner, dx, dy, min) {
-  const next = [...box];
-  for (const [axis, by] of [dx, dy].entries()) {
-    const [from, to] = [box[axis], box[axis + 2]];
-    if (!corner) {
-      const step = Math.min(Math.max(by, -from), 1 - to);
-      next[axis] = from + step;
-      next[axis + 2] = to + step;
-      continue;
-    }
-    const least = Math.min(min[axis], to - from);
-    if (corner[axis] === axis) next[axis] = Math.min(Math.max(from + by, 0), to - least);
-    else next[axis + 2] = Math.max(Math.min(to + by, 1), from + least);
-  }
-  return next;
+// 누른 곳([가로, 세로], 0 ~ 1) 둘레의 네모 [왼쪽, 위, 오른쪽, 아래]. ratio는 사진의 너비 ÷ 높이, percent는 처음 크기에 대한 %.
+// 가장자리에서는 안쪽으로 밀어 크기를 지킨다
+export function tapBox(at, ratio, percent = 100) {
+  const [w, h] = [0.6 * percent / 100, 0.4 * Math.min(1, ratio) * percent / 100];
+  const left = Math.min(Math.max(at[0] - w / 2, 0), 1 - w);
+  const top = Math.min(Math.max(at[1] - h / 2, 0), 1 - h);
+  return [left, top, left + w, top + h];
 }
+
+export const scaleBox = (percent, step) => Math.min(160, Math.max(40, percent + step * 20));
 
 export async function sendPhoto(blob, { kind, modelId, signal }) {
   const query = new URLSearchParams({ kind, ...(modelId ? { model_id: modelId } : {}) });

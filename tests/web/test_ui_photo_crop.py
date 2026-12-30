@@ -105,7 +105,7 @@ def test_shows_the_photo_and_sends_nothing_before_the_press(framed, lab):
     expect(box(page)).to_have_accessible_name(TITLE)
     expect(box(page)).to_have_accessible_description(NOTE)
     expect(box(page).locator("img")).to_have_attribute("alt", "고른 사진")
-    expect(box(page).locator(".photo-actions button")).to_have_text(["다시 찍기", "네모 안만 보내기"])
+    expect(box(page).locator(".photo-actions:not(.crop-sizes) button")).to_have_text(["다시 찍기", "네모 안만 보내기"])
     expect(button(page, "네모 안만 보내기")).to_be_disabled()
     expect(button(page, "네모 안만 보내기")).not_to_have_css("background-color", "rgb(17, 17, 17)")
     expect(page.locator(".crop")).to_be_hidden()
@@ -171,9 +171,10 @@ def test_smaller_and_larger_stop_at_the_ends(framed):
     page = framed()
     tap(page, 0.45, 0.55)
     small, large = button(page, "작게"), button(page, "크게")
+    small.focus()
     for scale in (0.8, 0.6, 0.4):
         expect(small).to_be_enabled()
-        small.click()
+        page.keyboard.press("Enter")
         near(frame(page), around(0.45, 0.55, scale=scale))
     expect(small).to_be_disabled()
     expect(small).to_be_focused()  # 잠겨도 키보드의 자리를 잃지 않는다
@@ -350,19 +351,18 @@ def test_finger_swipe_scrolls_and_makes_no_frame(framed, each_browser):
     page.wait_for_timeout(200)
     cdp = page.context.new_cdp_session(page)
 
-    def finger(at, by):
-        photo = page.locator(".crop-stage img").bounding_box()
-        x, y = photo["x"] + at[0] * photo["width"], photo["y"] + at[1] * photo["height"]
-        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
-        for n in range(1, 9 if by else 1):
-            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y + by * n / 8}]})
-        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        page.wait_for_timeout(300)
-
-    finger((0.5, 0.7), -60)
+    photo = page.locator(".crop-stage").bounding_box()
+    x, y = photo["x"] + 0.5 * photo["width"], photo["y"] + 0.7 * photo["height"]
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    for n in range(1, 9):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y - 60 * n / 8}]})
+        page.wait_for_timeout(50)
+    page.wait_for_timeout(300)  # 멈춘 뒤 뗀다. 튕기면 다음 톡을 브라우저가 화면을 멈추는 데 쓴다
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_timeout(300)
     assert page.evaluate("scrollY") > 20
     expect(page.locator(".crop")).to_be_hidden()
-    finger((0.5, 0.5), 0)
+    page.locator(".crop-stage").tap()
     near(frame(page), around(0.5, 0.5, (1500, 2000)), 0.01)
 
 

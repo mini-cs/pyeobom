@@ -47,8 +47,6 @@
   --tile-width: 128px;
   --suggestion-max: 272px;
   --crop-max: min(46dvh, 340px);
-  --crop-min: 40px;
-  --crop-corner: 20px;
 
   --motion-fast: 150ms ease;
   --motion-slide: 250ms ease;
@@ -268,7 +266,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
 .photo-actions .pill-white:active { background: var(--color-border); }
 @media (hover: hover) { .photo-actions .pill-white:hover { background: var(--color-border); } }
 /* 손가락 화면은 누른 뒤에도 :hover가 남는다. 검은 버튼은 공통 규칙(.pill:hover)의 색을 여기서만 되돌린다 */
-@media (hover: none) { .photo-actions .pill:not(.pill-white):hover:not(:active) { background: var(--color-action); } }
+@media (hover: none) { .photo-actions .pill:not(.pill-white):enabled:hover:not(:active) { background: var(--color-action); } }
 .photo-actions .pill:focus-visible { box-shadow: var(--focus-ring-surface); }
 /* 표시창 상자: 왼쪽 사진, 오른쪽 읽은 글자. 상자는 마지막 답 바로 아래에 오고 남는 자리는 그 아래로 */
 .photo-slot { flex: 1; }
@@ -282,32 +280,21 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
 .photo-note, .photo-text label { font-size: var(--text-sm); color: var(--color-text-muted); }
 .photo-row .photo-text:has(> .reask-title) { gap: var(--space-2); }  /* 제목과 설명이 있는 상자만. 읽은 글 상자는 그대로 */
 .photo-row .reask-title, .photo-row .photo-note { text-wrap: pretty; word-break: keep-all; }
-/* 네모 맞추기(사용자 결정 (327)): 사진은 상자 너비나 가장 큰 높이에 맞춘다. 네모 밖은 어둡게 덮는다. 자리는 app.js가 변수 넷으로 준다 */
-.crop-stage { position: relative; align-self: center; width: min(100%, calc(var(--crop-max) * var(--ratio))); }
-.crop-stage img { display: block; width: 100%; height: auto; border-radius: var(--radius-sm); pointer-events: none; }
-.crop-shade { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius-sm); pointer-events: none; }
-.crop-hole, .crop { position: absolute; inset: var(--top) var(--right) var(--bottom) var(--left); }
-.crop-hole { box-shadow: 0 0 0 100vmax var(--color-scrim-strong); }
-/* 끄는 동안 화면이 밀리지 않게 네모 안에서만 손가락 움직임을 받는다 */
-.crop button {
-  position: absolute; padding: 0; background: none; border: 0; touch-action: none;
-  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+/* 한 번 눌러 네모 놓기(사용자 결정 (331)): 사진은 상자 너비나 가장 큰 높이에 맞춘다. 네모 밖은 어둡게 덮는다. 네모의 자리는 app.js가 준다 */
+.crop-stage {
+  position: relative; align-self: center; width: min(100%, calc(var(--crop-max) * var(--ratio)));
+  padding: 0; overflow: hidden; background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+  -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; touch-action: manipulation;  /* 밀면 화면이 움직인다 */
 }
-.crop .crop-move { inset: 0; border: 2px solid var(--color-bg); cursor: move; }
-.crop-move::after { content: ""; position: absolute; inset: 25%; z-index: 1; }  /* 네모가 작아 모서리의 눌리는 넓이에 덮여도 가운데는 잡힌다 */
-.crop-corner { width: var(--tap-min); height: var(--tap-min); }
-.crop-corner::before {
-  content: ""; position: absolute; inset: 0; margin: auto; width: var(--crop-corner); height: var(--crop-corner);
-  background: var(--color-bg); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill);
-}
-.crop-corner.is-left { left: calc(var(--tap-min) / -2); }
-.crop-corner.is-right { right: calc(var(--tap-min) / -2); }
-.crop-corner.is-top { top: calc(var(--tap-min) / -2); }
-.crop-corner.is-bottom { bottom: calc(var(--tap-min) / -2); }
-.crop-corner.is-left.is-top, .crop-corner.is-right.is-bottom { cursor: nwse-resize; }
-.crop-corner.is-right.is-top, .crop-corner.is-left.is-bottom { cursor: nesw-resize; }
-.crop .crop-corner:focus-visible { box-shadow: none; }
-.crop .crop-move:focus-visible, .crop-corner:focus-visible::before { box-shadow: var(--focus-ring); }
+.crop-stage > * { pointer-events: none; }
+.crop-stage img { display: block; width: 100%; height: auto; }
+.crop { position: absolute; border: 2px solid var(--color-bg); box-shadow: 0 0 0 100vmax var(--color-scrim-strong); }
+.crop-stage:focus-visible { box-shadow: var(--focus-ring-surface); }
+.crop-sizes { align-items: center; }
+.crop-sizes .photo-note { flex: 1; }
+.crop-sizes .pill { flex: none; }
+.photo-actions .pill-white[aria-disabled="true"] { color: var(--color-text-muted); background: none; cursor: default; }
+.photo-actions .pill:disabled { background: var(--color-border); cursor: default; }
 /* 라벨 찍는 안내의 예시 그림 둘(사용자 결정 (318)) */
 .photo-example { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .photo-example figure {
