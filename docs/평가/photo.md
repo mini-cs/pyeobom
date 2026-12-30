@@ -1545,3 +1545,5 @@
 | `crop.jsonl`(terra, 네모 안만 읽기) | 24 | 0 | 0.0292800 | `ef1a8bbbddb61ffa8c01b927c8a8215ab9bd7183ad5adae91fcd464d1a10d194` |
 | `confirm-luna-low-96.jsonl`(규칙 A로 고른 것) | 24 | 0 | 0.0036863 | `53eff02f5b39aa95d7932a2abf3999fcd15a1c9cf6dff5aa50d5a7a59f78c14d` |
 | `practice-terra-low-160.jsonl`(규칙 B를 못 넘어 규칙 D로) | 32 | 0 | 0.0369320 | `e1580fd2529fff15d6965ba478839738d1409df5425c22ba5bd87fa4fff1b08a` |
+| `practice-gemini-3.1-flash-lite-96.jsonl`(견주기만) | 32 | 2 | 0 | `8c5afdce0b712ab201282e50129be549aceadd0aac4da284b6053f215e22cab4` |
+| `practice-gemini-3.5-flash-lite-96.jsonl`(견주기만) | 32 | 4 | 0 | `3e3b6e42ce096f7787f1a755c1062931cf10da3094ac233ae99aeb9e8e8ef514` |
