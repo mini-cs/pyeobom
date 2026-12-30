@@ -27,7 +27,7 @@ from ingest.__main__ import load_env
 from ingest.load import ROOT, load_documents
 from ingest.page_reader import PAGE_LIMITS, add_page_limit, checked_client, read_to_files, render_page
 from ingest.plaintext import markdown_to_plain
-from measure.page_api import API_TOOLS, DAY_LIMIT, PageApiError, read_page_markdown
+from measure.page_api import API_TOOLS, DAY_LIMIT, GEMINI_PROMPTS, PageApiError, read_page_markdown
 
 PAGES = [("manual-samsung-ww90t", p) for p in (5, 12, 14, 23, 33, 35, 42, 46, 47, 49, 51)] + [("manual-samsung-wd90h25", 79)]
 REST = [("manual-samsung-ww90t", p) for p in range(1, 53) if ("manual-samsung-ww90t", p) not in PAGES] + [
@@ -221,7 +221,7 @@ def formula_to_plain(text: str) -> str:
 
 
 def to_plain(tool: str, text: str) -> str:
-    added = tool in SCRIPT_TOOLS or (tool in API_TOOLS and tool != "gemini-hydrogen")  # Gemini는 luna와 같은 요청문이라 보통 글자로 낸다
+    added = tool in SCRIPT_TOOLS or (tool in API_TOOLS and tool not in GEMINI_PROMPTS)  # Gemini는 luna와 같은 요청문이라 보통 글자로 낸다
     if added:
         text = formula_to_plain(text)
     return markdown_to_plain(text).text if tool == "kordoc" or added else text

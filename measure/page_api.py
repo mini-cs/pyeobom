@@ -19,10 +19,12 @@ import httpx
 from ingest.page_reader import prompt_text
 
 API_TOOLS = ("upstage-parse", "azure-layout", "llamaparse", "gemini-hydrogen", "llamaparse-default", "llamaparse-v2",
-             "llamaparse-strict")
+             "llamaparse-strict", "gemini-hydrogen-strict")
 KEYS = {"upstage-parse": ("UPSTAGE_API_KEY",), "azure-layout": ("AZURE_DOCINTEL_ENDPOINT", "AZURE_DOCINTEL_KEY"),
         "llamaparse": ("LLAMA_CLOUD_API_KEY",), "llamaparse-default": ("LLAMA_CLOUD_API_KEY",),
-        "llamaparse-v2": ("LLAMA_CLOUD_API_KEY",), "llamaparse-strict": ("LLAMA_CLOUD_API_KEY",), "gemini-hydrogen": ("GEMINI_API_KEY",)}
+        "llamaparse-v2": ("LLAMA_CLOUD_API_KEY",), "llamaparse-strict": ("LLAMA_CLOUD_API_KEY",),
+        "gemini-hydrogen": ("GEMINI_API_KEY",), "gemini-hydrogen-strict": ("GEMINI_API_KEY",)}
+GEMINI_PROMPTS = {"gemini-hydrogen": "read_page_v1", "gemini-hydrogen-strict": "read_page_v2"}  # 요청문만 다르다
 UPSTAGE_URL = "https://api.upstage.ai/v1/document-digitization"
 UPSTAGE_PAGE_USD = 0.005  # 2026-11-16 ~ 2027-02-16의 값, 부가세 별도
 LLAMA_URL = "https://api.cloud.llamaindex.ai/api/v2/parse"
@@ -178,7 +180,7 @@ def _gemini(page: _Page, png: bytes) -> ApiPage:
     """끝까지 오지 않은 응답(finishReason이 STOP이 아님)은 못 읽은 쪽이라 글을 비운다."""
     image = {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(png).decode()}}
     body = page.json(page.send("POST", GEMINI_URL, json={
-        "systemInstruction": {"parts": [{"text": prompt_text("read_page_v1")}]},
+        "systemInstruction": {"parts": [{"text": prompt_text(GEMINI_PROMPTS[page.tool])}]},
         "contents": [{"role": "user", "parts": [image]}], "generationConfig": GEMINI_CONFIG}))
     first = (body.get("candidates") or [{}])[0]
     finish = page.pick(body, lambda b: first.get("finishReason") or b["promptFeedback"]["blockReason"])
@@ -205,9 +207,13 @@ def read_page_markdown(tool: str, png: bytes, *, client: httpx.Client, env: Mapp
     if missing := [name for name in KEYS[tool] if not env.get(name)]:
         raise SystemExit(f"{tool}: 키가 없음(.env): {', '.join(missing)}")
     key = env[KEYS[tool][-1]]
-    headers = {"azure-layout": {"Ocp-Apim-Subscription-Key": key}, "gemini-hydrogen": {"x-goog-api-key": key}}.get(
-        tool, {"Authorization": f"Bearer {key}"})
-    page = _Page(tool, client, headers, sleep)
+    bearer = {"Authorization": f"Bearer {key}"}
     if tool == "azure-layout":
-        return _azure(page, png, env["AZURE_DOCINTEL_ENDPOINT"])
-    return {"upstage-parse": _upstage, "gemini-hydrogen": _gemini}.get(tool, _llamaparse)(page, png)
+        return _azure(_Page(tool, client, {"Ocp-Apim-Subscription-Key": key}, sleep), png, env["AZURE_DOCINTEL_ENDPOINT"])
+    if tool in GEMINI_PROMPTS:
+        return _gemini(_Page(tool, client, {"x-goog-api-key": key}, sleep), png)
+    if tool == "upstage-parse":
+        return _upstage(_Page(tool, client, bearer, sleep), png)
+    if tool in ("llamaparse", "llamaparse-default", "llamaparse-v2", "llamaparse-strict"):
+        return _llamaparse(_Page(tool, client, bearer, sleep), png)
+    raise SystemExit(f"{tool}: 키를 보낼 곳이 정해져 있지 않아 부르지 않음")

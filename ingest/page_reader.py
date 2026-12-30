@@ -34,7 +34,7 @@ MODELS = {"gpt-6-luna": (PRICE_IN, PRICE_OUT), "gpt-6.1-terra": (1.00, 5.00)}
 # 첫 쪽이 이 값을 넘으면 멈춘다. luna는 쪽당 어림(설계 7절) × 1.5, terra는 시험 1에서 쓴 값
 PAGE_LIMITS = {"gpt-6-luna": 0.00105 * 1.5, "gpt-6.1-terra": 0.0119}
 BY_MODEL = 0  # 상한 자리에 두면 그 모델의 기본 상한을 쓴다
-CAP_USD = 0.70  # 2주차 장부 상한(사용자 결정 (296)). 사진 비교도 이 값을 쓴다
+CAP_USD = 1.00  # 2주차 장부 상한(사용자 결정 (323)). 사진 비교도 이 값을 쓴다
 
 
 @dataclass(frozen=True)

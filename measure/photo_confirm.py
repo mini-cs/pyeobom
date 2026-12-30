@@ -91,12 +91,18 @@ def _label_sources() -> list[tuple[Path, dict]]:
     return [(p, {"model": m[1]}) for p, m in zip(paths, names)]
 
 
-def shrink(paths: list[Path]) -> tuple[list[bytes], str]:
-    """화면의 shrinkPhoto(public/js/photo.js)를 chromium에서 그대로 불러 받은 JPEG와 브라우저의 판."""
+def shrink(paths: list[Path], max_side: int = MAX_SIDE) -> tuple[list[bytes], str]:
+    """화면의 shrinkPhoto(public/js/photo.js)를 chromium에서 그대로 불러 받은 JPEG와 브라우저의 판. max_side가 다르면 긴 변의 상수만 바꿔 준다."""
     out = []
+    code, line = (PUBLIC / "js" / "photo.js").read_text(encoding="utf-8"), f"const MAX_SIDE = {MAX_SIDE};"
+    if code.count(line) != 1:
+        raise SystemExit(f"photo.js에서 바꿀 줄({line})이 한 곳이 아니어서 멈춤")
     with serve_public() as base, sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
+        if max_side != MAX_SIDE:
+            changed = code.replace(line, f"const MAX_SIDE = {max_side};")
+            page.route("**/js/photo.js", lambda route: route.fulfill(body=changed, content_type="text/javascript; charset=utf-8"))
         page.goto(f"{base}/js/photo.js")  # 화면 코드가 돌지 않는, 주소만 같은 쪽
         page.evaluate("document.body.innerHTML = '<input type=\"file\">'")
         for path in paths:

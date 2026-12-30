@@ -6,7 +6,7 @@ import { wheelToScroll } from "./js/wheel.js";
 import { docLinks, evidenceLabel, groupCitations, offerText, warnings } from "./js/evidence.js";
 import { parentHash } from "./js/nav.js";
 import { mergePicked, replaceTurn, ro, searchedQuestion, withRo } from "./js/reask.js";
-import { BUSY, displayQuestion, minutesLeft, PhotoError, sendPhoto, shrinkPhoto, typedQuestion } from "./js/photo.js";
+import { BUSY, displayQuestion, LABEL_MAX_SIDE, minutesLeft, PhotoError, sendPhoto, shrinkPhoto, typedQuestion } from "./js/photo.js";
 import {
   findExistingModel, hasSavedLogin, LOGIN_REQUIRED, requestErrorMessage, requestRow, requestView, sortRequests, summarizeRequests,
   UNAVAILABLE, validateRequest,
@@ -305,7 +305,7 @@ function limitBox(area, manual, again) {
 
 // 줄여서 보내고 답을 받는다. stop.abort()면 멈춘다. onShrunk에는 보낼 사진을 준다. 잠긴 동안에는 보내지 않는다
 async function readPhoto(file, stop, options, onShrunk = () => {}) {
-  const blob = await shrinkPhoto(file);
+  const blob = await shrinkPhoto(file, options.kind === "label" ? LABEL_MAX_SIDE : undefined);
   onShrunk(blob);
   if (photoLocked()) throw new PhotoError("busy");
   const timer = setTimeout(() => stop.abort(), PHOTO_WAIT_MS);

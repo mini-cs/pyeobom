@@ -67,3 +67,5 @@ app/photo/prompts/*.txt text eol=lf
 measure/photo_items.json text eol=lf
 # v4.2 확인용 사진 목록: 준비한 뒤 SHA-256을 적어 두므로 줄 끝을 LF로
 measure/photo_confirm_items.json text eol=lf
+# v4.2 라벨의 크기와 요청문을 견준 사진 목록: SHA-256을 적어 두므로 줄 끝을 LF로
+measure/photo_label_size_items.json text eol=lf

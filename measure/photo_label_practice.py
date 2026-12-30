@@ -4,7 +4,7 @@
 사진과 읽은 글은 measure/out/photo_read/(git 밖)에만 두고 화면에는 숫자와 사진 번호만 낸다. 기준은 docs/평가/photo.md에 먼저 적었다.
 CLI: python -m measure.photo_label_practice read --estimate-usd <장부에 적은 예상> | score
 read가 낸 SHA-256을 photo.md에 적고 커밋해야 score가 돈다. 부르는 법과 세는 법은 앞의 측정(photo_confirm · photo_compare)과 같다.
-2026-12-29에 한 번 읽었고 기준을 못 넘어 app/photo/read.py는 v1로 되돌렸다. 그래서 read는 이제 멈춘다.
+2026-12-29에 한 번 읽었고 기준을 못 넘어 app/photo/read.py는 v1로 되돌렸다. 2026-12-30에 크게 보내기와 함께 다시 v2가 됐다. 이미 다 읽어 read는 멈춘다.
 """
 import argparse
 import json

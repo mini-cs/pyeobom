@@ -138,16 +138,17 @@ def test_changed_llamaparse_prompt_sends_nothing(web, monkeypatch, tmp_path):
 
 
 # ── Gemini ──
-def test_gemini_request_and_result(web):
+@pytest.mark.parametrize("tool, prompt", [("gemini-hydrogen", "read_page_v1"), ("gemini-hydrogen-strict", "read_page_v2")])
+def test_gemini_request_and_result(web, tool, prompt):  # 둘은 요청문만 다르다
     from ingest.page_reader import prompt_text
     web.replies = [reply(200, GEMINI_OK)]
-    page = web.read("gemini-hydrogen")
+    page = web.read(tool)
     [r] = web.requests
     assert (r.method, str(r.url)) == (
         "POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent")
     assert r.headers["x-goog-api-key"] == FAKE and "Authorization" not in r.headers and FAKE not in str(r.url)
     assert json.loads(r.content) == {
-        "systemInstruction": {"parts": [{"text": prompt_text("read_page_v1")}]},
+        "systemInstruction": {"parts": [{"text": prompt_text(prompt)}]},
         "contents": [{"role": "user", "parts": [{"inlineData": {"mimeType": "image/png", "data": base64.b64encode(PNG).decode()}}]}],
         "generationConfig": {"thinkingConfig": {"thinkingLevel": "low"}, "mediaResolution": "MEDIA_RESOLUTION_HIGH",
                              "maxOutputTokens": 12000}}
@@ -301,7 +302,8 @@ def test_redirect_is_not_followed(web):
 
 @pytest.mark.parametrize("tool, name", [("upstage-parse", "UPSTAGE_API_KEY"), ("azure-layout", "AZURE_DOCINTEL_ENDPOINT"),
                                         ("azure-layout", "AZURE_DOCINTEL_KEY"), ("llamaparse", "LLAMA_CLOUD_API_KEY"),
-                                        ("llamaparse-v2", "LLAMA_CLOUD_API_KEY"), ("llamaparse-strict", "LLAMA_CLOUD_API_KEY"), ("gemini-hydrogen", "GEMINI_API_KEY")])
+                                        ("llamaparse-v2", "LLAMA_CLOUD_API_KEY"), ("llamaparse-strict", "LLAMA_CLOUD_API_KEY"), ("gemini-hydrogen", "GEMINI_API_KEY"),
+                                        ("gemini-hydrogen-strict", "GEMINI_API_KEY")])
 def test_missing_key_sends_nothing(web, tool, name):
     with pytest.raises(SystemExit, match=name) as e:
         web.read(tool, {**ENV, name: ""})
@@ -310,4 +312,28 @@ def test_missing_key_sends_nothing(web, tool, name):
 
 def test_tools_are_fixed():
     assert API_TOOLS == ("upstage-parse", "azure-layout", "llamaparse", "gemini-hydrogen", "llamaparse-default", "llamaparse-v2",
-                         "llamaparse-strict")
+                         "llamaparse-strict", "gemini-hydrogen-strict")
+    assert set(page_api.KEYS) == set(API_TOOLS)
+
+
+WHERE = {"upstage-parse": ("api.upstage.ai", "Authorization"), "azure-layout": ("fake-name.cognitiveservices.azure.com", "Ocp-Apim-Subscription-Key"),
+         "gemini": ("generativelanguage.googleapis.com", "x-goog-api-key"), "llamaparse": ("api.cloud.llamaindex.ai", "Authorization")}
+
+
+@pytest.mark.parametrize("tool", API_TOOLS)
+def test_each_key_goes_only_to_its_own_service(web, tool):
+    host, header = WHERE.get(tool) or WHERE[tool.split("-")[0]]
+    keys = {name: HOST if name.endswith("ENDPOINT") else f"key-{name}" for name in ENV}
+    web.replies = [reply(400, {})]
+    with pytest.raises(PageApiError):
+        web.read(tool, keys)
+    [r] = web.requests
+    sent = [h for h in ("Authorization", "Ocp-Apim-Subscription-Key", "x-goog-api-key") if h in r.headers]
+    assert r.url.host == host and sent == [header] and r.headers[header].removeprefix("Bearer ") == keys[page_api.KEYS[tool][-1]]
+
+
+def test_tool_without_its_own_place_sends_nothing(web, monkeypatch):  # 새 이름이 다른 도구의 머리글이나 함수로 넘어가지 않는다
+    monkeypatch.setitem(page_api.KEYS, "gemini-new", ("GEMINI_API_KEY",))
+    with pytest.raises(SystemExit, match="gemini-new"):
+        web.read("gemini-new")
+    assert web.requests == []

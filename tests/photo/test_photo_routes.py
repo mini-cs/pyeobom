@@ -135,10 +135,12 @@ def test_not_jpeg(client_on, reader, body):
 def test_oversized_pixels_rejected(client_on, reader):
     start = JPEG.index(b"\xff\xc0") + 5  # 높이 · 너비가 적힌 자리
     huge = JPEG[:start] + (6000).to_bytes(2, "big") * 2 + JPEG[start + 4:]
-    for body in (huge, image(1101, 8), image(8, 1101)):
-        assert error(post(client_on, "label", body=body)) == INVALID
-    assert reader.calls == []
-    assert post(client_on, "label", body=image(1100, 8)).status_code == 200
+    for kind, model, side in (("display", WASHER, 1100), ("label", None, 2650)):  # 라벨만 크게 받는다
+        for body in (huge, image(side + 1, 8), image(8, side + 1)):
+            assert error(post(client_on, kind, model, body=body)) == INVALID
+        assert reader.calls == []
+        assert post(client_on, kind, model, body=image(side, 8)).status_code == 200
+        reader.calls.clear()
 
 
 def test_display_only_for_washers(client_on, reader):

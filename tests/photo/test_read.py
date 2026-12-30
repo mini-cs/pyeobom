@@ -43,12 +43,13 @@ def test_prompt_files_are_fixed(what):
     assert prompt_sha256(what) == PROMPTS[what][1]
 
 
-def test_label_prompt_is_v1():  # 새 판(v2)은 연습 기준 (319)를 못 넘어 쓰지 않는다. v2 파일은 그 결과의 기록으로만 둔다
-    assert PROMPTS["label"] == ("photo_label_v1.txt", "8177816297a37a7e4361cdb549458e3a5e457871efc9a75b396116d15f1f49fb")
+def test_prompt_versions():  # 라벨은 크게(긴 변 2576) 보내기와 함께 연습에서 v2가 골라졌다(결정기록 053)
+    assert PROMPTS == {"display": ("photo_display_v1.txt", "f1dd3161b9e912758cb66c755afb131d4c4cab91291d3b22e5b9abee89d14b32"),
+                       "label": ("photo_label_v2.txt", "ad679d1a962a1da910a98e909f3a525ab01ee7fc20410d649d277c84ef069c7a")}
 
 
-@pytest.mark.parametrize("what,effort", [("display", "none"), ("label", "low")])
-def test_request_shape(monkeypatch, what, effort):
+@pytest.mark.parametrize("what,effort,detail", [("display", "none", "high"), ("label", "low", "original")])  # 라벨만 크게 보낸 그대로 읽힌다
+def test_request_shape(monkeypatch, what, effort, detail):
     client, made = FakeClient("{}"), []
     monkeypatch.setattr(read_mod.openai, "OpenAI", lambda **kw: made.append(kw) or client)
     read_photo(what, JPEG, replace(S, photo_reasoning_effort=effort))
@@ -58,7 +59,7 @@ def test_request_shape(monkeypatch, what, effort):
     assert call["max_output_tokens"] == 1000
     assert call["input"][0] == {"role": "system", "content": prompt_text(what)}
     image, = call["input"][1]["content"]
-    assert image["type"] == "input_image" and image["detail"] == "high"
+    assert image["type"] == "input_image" and image["detail"] == detail
     assert image["image_url"] == "data:image/jpeg;base64," + base64.b64encode(JPEG).decode()
     schema = call["text"]["format"]
     assert schema["type"] == "json_schema" and schema["strict"] is True and schema["schema"]["additionalProperties"] is False
