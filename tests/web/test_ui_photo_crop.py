@@ -357,7 +357,7 @@ def test_finger_swipe_scrolls_and_makes_no_frame(framed, each_browser):
     for n in range(1, 9):
         cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y - 60 * n / 8}]})
         page.wait_for_timeout(50)
-    page.wait_for_timeout(300)  # 멈춘 뒤 뗀다. 튕기면 다음 톡을 브라우저가 화면을 멈추는 데 쓴다
+    page.wait_for_timeout(300)  # 멈춘 뒤 뗀다. 밀다가 바로 떼면 chromium에서 다음 톡 하나에 click이 오지 않았다(까닭은 확인하지 못함)
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     page.wait_for_timeout(300)
     assert page.evaluate("scrollY") > 20
