@@ -77,7 +77,7 @@ async function remake(file, make) {
 
 export const shrinkPhoto = (file, max = MAX_SIDE) => remake(file, (image, w, h) => draw(image, [0, 0, w, h], fitSize(w, h, max)));
 
-// 자리 찾기에 보낼 흐린 사진: 긴 변을 side까지 줄여 자세한 것을 버린 뒤 768로 다시 키운다
+// 자리 찾기에 보낼 흐린 사진(지금 화면은 쓰지 않는다. 재는 도구 measure/photo_box.py만 부른다): 긴 변을 side까지 줄여 자세한 것을 버린 뒤 768로 다시 키운다
 export const blurPhoto = (file, side) => remake(file, (image, w, h) => {
   let small = image;
   let size = { width: w, height: h };
@@ -100,11 +100,30 @@ export const cropPhoto = (file, box, max = MAX_SIDE) => remake(file, (image, w, 
   return draw(image, [left, top, right, bottom], fitSize(right - left, bottom - top, max));
 });
 
-// AI가 잡은 네모를 조금 넓힌다: 네모의 10%와 사진의 2% 가운데 큰 쪽만큼. 사진 밖은 잘라 낸다
+// AI가 잡은 네모를 조금 넓힌다(위와 같이 재는 도구만 부른다): 네모의 10%와 사진의 2% 가운데 큰 쪽만큼. 사진 밖은 잘라 낸다
 export function growBox([left, top, right, bottom]) {
   const x = Math.max((right - left) * 0.1, 0.02);
   const y = Math.max((bottom - top) * 0.1, 0.02);
   return [Math.max(0, left - x), Math.max(0, top - y), Math.min(1, right + x), Math.min(1, bottom + y)];
+}
+
+// 네모를 dx, dy(사진에 대한 비율)만큼 옮긴다. corner는 잡은 모서리의 자리([0 왼쪽 | 2 오른쪽, 1 위 | 3 아래]), null이면 통째로.
+// 사진 밖으로 나가지 않고, min([너비, 높이])보다 작아지지 않는다
+export function moveBox(box, corner, dx, dy, min) {
+  const next = [...box];
+  for (const [axis, by] of [dx, dy].entries()) {
+    const [from, to] = [box[axis], box[axis + 2]];
+    if (!corner) {
+      const step = Math.min(Math.max(by, -from), 1 - to);
+      next[axis] = from + step;
+      next[axis + 2] = to + step;
+      continue;
+    }
+    const least = Math.min(min[axis], to - from);
+    if (corner[axis] === axis) next[axis] = Math.min(Math.max(from + by, 0), to - least);
+    else next[axis + 2] = Math.max(Math.min(to + by, 1), from + least);
+  }
+  return next;
 }
 
 export async function sendPhoto(blob, { kind, modelId, signal }) {

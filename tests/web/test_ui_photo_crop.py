@@ -211,7 +211,7 @@ def test_leaving_the_box_sends_nothing(framed, lab, leave):
             button(page, "다시 찍기").click()
         drag(page, (0.5, 0.5), (0.55, 0.5))
         chooser.value.set_files(scene(900, 1200))
-        page.wait_for_function("document.querySelector('.crop-stage img').naturalHeight === 1024")
+        page.wait_for_function("document.querySelector('.crop-stage img')?.naturalHeight === 1024")
         near(frame(page), FIRST)  # 새 사진에서는 처음 자리로
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(200)
@@ -223,7 +223,7 @@ def test_leaving_while_cropping_sends_nothing(framed, lab):
     page.evaluate("""() => { const make = window.createImageBitmap;
         window.createImageBitmap = (...a) => new Promise((r) => { window.go = () => r(make(...a)); }); }""")
     button(page, "네모 안만 보내기").click()
-    page.wait_for_function("window.go")
+    page.wait_for_function("!!window.go")
     page.get_by_role("button", name="새 대화").click()
     page.evaluate("window.go()")
     page.wait_for_timeout(300)
@@ -236,6 +236,7 @@ def test_retry_sends_the_same_crop(framed, lab):
     lab.reply = (503, {"error_code": "SERVICE_UNAVAILABLE", "message": "일시적인 문제(테스트)"})
     drag(page, (0.9, 0.7), (0.7, 0.6))
     button(page, "네모 안만 보내기").click()
+    expect(button(page, "다시 시도")).to_be_visible()
     lab.reply = (200, {"kind": "display", "status": "listed", "text": "5C"})
     button(page, "다시 시도").click()
     expect(button(page, "5C로 찾기")).to_be_visible()
@@ -268,3 +269,29 @@ def test_label_photo_has_no_frame(lab):
     expect(page.locator("#photo-label-box .reask-title")).to_be_visible()
     expect(page.locator(".crop-stage")).to_have_count(0)
     assert [p["path"] for p in lab.photos] == ["/api/ask/photo?kind=label"]
+
+
+def test_finger_drags_the_frame_and_scrolls_outside(framed, each_browser):
+    """진짜 손가락 움직임(chromium의 CDP). 네모 안에서는 네모만, 네모 밖에서는 화면만 움직인다."""
+    if each_browser.browser_type.name != "chromium":
+        pytest.skip("webkit은 손가락 움직임을 흉내 낼 수 없어 touch-action 값만 본다")
+    page = framed(scene(1500, 2000), width=360, height=480, has_touch=True, is_mobile=True)
+    page.evaluate("scrollTo(0, 0)")
+    page.wait_for_timeout(200)
+    cdp = page.context.new_cdp_session(page)
+
+    def swipe(at, by):
+        photo = page.locator(".crop-stage img").bounding_box()
+        x, y = photo["x"] + at[0] * photo["width"], photo["y"] + at[1] * photo["height"]
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        for n in range(1, 9):
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y + by * n / 8}]})
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(300)
+
+    swipe((0.5, 0.5), -40)
+    moved = frame(page)
+    assert page.evaluate("scrollY") == 0 and moved[1] < FIRST[1] - 0.05
+    swipe((0.5, 0.9), -60)
+    assert page.evaluate("scrollY") > 20
+    near(frame(page), moved)

@@ -12,6 +12,7 @@
   --color-error-bg: #FDECEA;
   --color-error-text: #B3261E;
   --color-scrim: rgba(17, 17, 17, 0.4);
+  --color-scrim-strong: rgba(17, 17, 17, 0.62);
 
   --font-sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --text-xs: 12px;
@@ -45,6 +46,9 @@
   --dot-size: 8px;
   --tile-width: 128px;
   --suggestion-max: 272px;
+  --crop-max: min(46dvh, 340px);
+  --crop-min: 40px;
+  --crop-corner: 20px;
 
   --motion-fast: 150ms ease;
   --motion-slide: 250ms ease;
@@ -270,13 +274,39 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; box-shadow: no
 .photo-slot { flex: 1; }
 .thread:has(+ .photo-slot:not([hidden])) { flex: none; }
 .photo-row { display: flex; align-items: center; gap: var(--space-3); }
-.photo-thumb { flex: none; width: var(--tile-width); height: auto; border-radius: var(--radius-sm); }
+.photo-thumb { flex: none; width: var(--tile-width); height: auto; max-height: calc(var(--tile-width) * 1.5); object-fit: contain; border-radius: var(--radius-sm); }  /* 세로로 길게 자른 사진이 버튼을 밀어내지 않게 */
 .photo-text { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: var(--space-1); line-height: var(--leading-ui); }
 .photo-read { font-size: var(--text-xl); line-height: var(--leading-tight); font-weight: var(--weight-bold); }
 .photo-read.is-sentence { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .photo-note, .photo-text label { font-size: var(--text-sm); color: var(--color-text-muted); }
 .photo-row .photo-text:has(> .reask-title) { gap: var(--space-2); }  /* 제목과 설명이 있는 상자만. 읽은 글 상자는 그대로 */
 .photo-row .reask-title, .photo-row .photo-note { text-wrap: pretty; word-break: keep-all; }
+/* 네모 맞추기(사용자 결정 (327)): 사진은 상자 너비나 가장 큰 높이에 맞춘다. 네모 밖은 어둡게 덮는다. 자리는 app.js가 변수 넷으로 준다 */
+.crop-stage { position: relative; align-self: center; width: min(100%, calc(var(--crop-max) * var(--ratio))); }
+.crop-stage img { display: block; width: 100%; height: auto; border-radius: var(--radius-sm); pointer-events: none; }
+.crop-shade { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius-sm); pointer-events: none; }
+.crop-hole, .crop { position: absolute; inset: var(--top) var(--right) var(--bottom) var(--left); }
+.crop-hole { box-shadow: 0 0 0 100vmax var(--color-scrim-strong); }
+/* 끄는 동안 화면이 밀리지 않게 네모 안에서만 손가락 움직임을 받는다 */
+.crop button {
+  position: absolute; padding: 0; background: none; border: 0; touch-action: none;
+  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.crop .crop-move { inset: 0; border: 2px solid var(--color-bg); cursor: move; }
+.crop-move::after { content: ""; position: absolute; inset: 25%; z-index: 1; }  /* 네모가 작아 모서리의 눌리는 넓이에 덮여도 가운데는 잡힌다 */
+.crop-corner { width: var(--tap-min); height: var(--tap-min); }
+.crop-corner::before {
+  content: ""; position: absolute; inset: 0; margin: auto; width: var(--crop-corner); height: var(--crop-corner);
+  background: var(--color-bg); border: 1px solid var(--color-border-strong); border-radius: var(--radius-pill);
+}
+.crop-corner.is-left { left: calc(var(--tap-min) / -2); }
+.crop-corner.is-right { right: calc(var(--tap-min) / -2); }
+.crop-corner.is-top { top: calc(var(--tap-min) / -2); }
+.crop-corner.is-bottom { bottom: calc(var(--tap-min) / -2); }
+.crop-corner.is-left.is-top, .crop-corner.is-right.is-bottom { cursor: nwse-resize; }
+.crop-corner.is-right.is-top, .crop-corner.is-left.is-bottom { cursor: nesw-resize; }
+.crop .crop-corner:focus-visible { box-shadow: none; }
+.crop .crop-move:focus-visible, .crop-corner:focus-visible::before { box-shadow: var(--focus-ring); }
 /* 라벨 찍는 안내의 예시 그림 둘(사용자 결정 (318)) */
 .photo-example { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .photo-example figure {
