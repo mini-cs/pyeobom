@@ -1531,3 +1531,15 @@
 - 자른 24장을 한 장으로 모아 보았다. 켜진 글자가 잘린 사진은 없다.
 - 5초를 넘겨 온 답은 화면이 버리므로 못 찾음으로 세고 5,000ms로 넣는다.
 - Gemini의 JSON 모양은 `generationConfig.responseFormat`으로 준다(공식 참조 문서에서 `responseSchema`는 찾지 못함).
+
+### 세기 전에 적는 결과 파일의 SHA-256 (2026-12-30)
+
+사진마다 한 번씩 불렀고 다시 부르지 않았다. luna 넷은 17:00 ~ 17:01에 함께, 네모 안만 읽기는 17:01 ~ 17:02에 돌았다. 파일은 `measure/out/photo_read/box/`(git 밖)에 있다.
+
+| 파일 | 장 | 오류 | 비용(달러) | SHA-256 |
+|---|---|---|---|---|
+| `practice-luna-none-96.jsonl` | 32 | 0 | 0.0032544 | `1ebe4d765497c7a1f45a037c412c86447c743d806302eae8e08b46f558e46dfd` |
+| `practice-luna-low-96.jsonl` | 32 | 0 | 0.0052309 | `80092d1cb4d7b10441636a348efc0f5e01de12133da4490fc0bb26280652fdf9` |
+| `practice-luna-none-160.jsonl` | 32 | 0 | 0.0032544 | `a14232c4074f213ddb12ca48269f36906908263babf13a7cc457a6663d30e645` |
+| `practice-luna-low-160.jsonl` | 32 | 0 | 0.0047974 | `7c0e36bdcc565c5c7eae7414f786fae013ffa2969eff39ab0799031d3e384634` |
+| `crop.jsonl`(terra, 네모 안만 읽기) | 24 | 0 | 0.0292800 | `ef1a8bbbddb61ffa8c01b927c8a8215ab9bd7183ad5adae91fcd464d1a10d194` |
