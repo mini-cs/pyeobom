@@ -317,6 +317,8 @@ def test_photo_error_returns_json(client_on): ...               # 읽기가 예�
 
 (이어 적음, 2026-12-30) 라벨은 크기(1024 · 2576)와 요청문(v1 · v2)을 연습으로 견줘 쓸 것을 고른다((320) ~ (322)). 쓸 수 있는 것이 하나도 없으면 라벨은 여기서 멈추고 표시창만 켠다((321)). 골라져도 켜는 것은 캠프 사진으로 확인한 뒤다.
 
+(이어 적음, 2026-12-30) 긴 변 2576 · 요청문 v2가 골라져 라벨만 바꿨다(결정기록 053). 라벨은 꺼진 채다. 켜기 전에 캠프 사진을 이 크기로 줄여 재야 한다(`measure/photo_confirm.py`의 라벨 준비는 아직 1024로 줄인다).
+
 **Files:**
 - Modify: `evaluation/run_config.py`(PRODUCTION · RECORDED에 `photo_model` · `photo_kinds` · `photo_reasoning_effort`), `tests/evaluation/test_run_config.py`, 테스트 격리(로컬 `.env` 값이 섞이지 않게), `.env.example`, `README.md`(설정 예시, 기능 소개, 켠 뒤 달라지는 한계 문장), `public/privacy.html`, `tests/web/privacy_v3.txt`
 
