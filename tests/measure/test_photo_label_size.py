@@ -176,7 +176,7 @@ def test_prepare_stops_when_the_photos_are_not_the_five(tmp_path, monkeypatch, e
         ls.main(["prepare"])
 
 
-@pytest.mark.parametrize("made", [jpeg(2577, 10), jpeg(20, 10, exif=True), b"not a jpeg", jpeg(20, 10) + bytes(2 * 1024 * 1024)])
+@pytest.mark.parametrize("made", [jpeg(2577, 10), jpeg(20, 10, exif=True), b"not a jpeg", jpeg(20, 10) + bytes(2 * 1024 * 1024)], ids=["side", "exif", "form", "bytes"])
 def test_checks_what_the_browser_made(made):
     with pytest.raises(SystemExit, match="3"):
         ls._check_made({3: made}, 2576)
