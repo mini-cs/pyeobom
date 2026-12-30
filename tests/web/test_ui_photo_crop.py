@@ -79,8 +79,22 @@ def sent(lab):
     return Image.open(io.BytesIO(lab.photos[-1]["body"])).convert("RGB")
 
 
+HOLD = """() => { const make = window.createImageBitmap; window.go = [];
+    window.createImageBitmap = (...a) => new Promise((r) => { window.go.push(() => r(make(...a))); }); }"""
+# 풀지 않은 사진 주소를 window.live에 모은다
+COUNT = """() => { window.live = new Set(); const [make, drop] = [URL.createObjectURL, URL.revokeObjectURL];
+    URL.createObjectURL = (b) => { const u = make.call(URL, b); window.live.add(u); return u; };
+    URL.revokeObjectURL = (u) => { window.live.delete(u); drop.call(URL, u); }; }"""
+
+
 def test_shows_the_photo_and_sends_nothing_before_the_press(framed, lab):
     page = framed()
+    requests = []
+    page.on("request", lambda r: requests.append(r.url) if not r.url.startswith("blob:") else None)
+    with page.expect_file_chooser() as chooser:  # 고르는 때부터 나가는 요청을 모두 본다
+        button(page, "다시 찍기").click()
+    chooser.value.set_files(scene(1000, 750))
+    page.wait_for_function("document.querySelector('.crop-stage img')?.naturalWidth === 1000")
     expect(box(page).locator("p")).to_have_text([TITLE, NOTE])
     expect(box(page)).to_be_focused()
     expect(box(page)).to_have_accessible_name(TITLE)
@@ -92,7 +106,7 @@ def test_shows_the_photo_and_sends_nothing_before_the_press(framed, lab):
     drag(page, (0.5, 0.5), (0.55, 0.55))
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(200)
-    assert lab.photos == []
+    assert lab.photos == [] and requests == []
 
 
 def test_sends_only_the_inside_of_the_frame(framed, lab):
@@ -218,17 +232,66 @@ def test_leaving_the_box_sends_nothing(framed, lab, leave):
     assert lab.photos == []
 
 
-def test_leaving_while_cropping_sends_nothing(framed, lab):
+@pytest.mark.parametrize("leave", ["new", "retake"])
+def test_leaving_while_cropping_sends_nothing(framed, lab, leave):
     page = framed()
-    page.evaluate("""() => { const make = window.createImageBitmap;
-        window.createImageBitmap = (...a) => new Promise((r) => { window.go = () => r(make(...a)); }); }""")
+    page.evaluate(HOLD)
     button(page, "네모 안만 보내기").click()
-    page.wait_for_function("!!window.go")
-    page.get_by_role("button", name="새 대화").click()
-    page.evaluate("window.go()")
+    page.wait_for_function("window.go.length === 1")
+    if leave == "new":
+        page.get_by_role("button", name="새 대화").click()
+    else:
+        pick(page, scene(900, 1200))  # 자르는 동안 다른 사진을 고른다
+        page.wait_for_function("window.go.length === 2")
+        page.evaluate("window.go[1]()")
+        expect(button(page, "네모 안만 보내기")).to_be_visible()
+    page.evaluate("window.go[0]()")
     page.wait_for_timeout(300)
-    expect(box(page)).to_have_count(0)
+    expect(box(page)).to_have_count(0 if leave == "new" else 1)
+    if leave == "retake":
+        expect(button(page, "네모 안만 보내기")).to_be_visible()
     assert lab.photos == []
+
+
+def test_photo_opened_late_does_not_replace_the_newer_one(framed, lab):
+    page = framed()
+    page.evaluate(HOLD)
+    page.evaluate(COUNT)
+    for n, file in enumerate([scene(1000, 750), scene(750, 1000)], 1):
+        pick(page, file)
+        page.wait_for_function("(n) => window.go.length === n", arg=n)
+    page.evaluate("window.go[1]()")
+    page.wait_for_function("document.querySelector('.crop-stage img')?.naturalHeight === 1000")
+    page.evaluate("window.go[0]()")
+    page.wait_for_timeout(300)
+    assert page.locator(".crop-stage img").evaluate("(i) => i.naturalHeight") == 1000
+    assert page.evaluate("window.live.size") == 1  # 늦게 열린 사진의 주소는 풀렸다
+    page.get_by_role("button", name="새 대화").click()
+    assert page.evaluate("window.live.size") == 0
+    assert lab.photos == []
+
+
+def test_photo_that_cannot_be_drawn_leaves_no_address(framed, lab):
+    page = framed()
+    page.evaluate(COUNT)
+    page.evaluate("() => { HTMLImageElement.prototype.decode = () => Promise.reject(new DOMException('', 'EncodingError')); }")
+    pick(page, scene(1000, 750))
+    expect(box(page).locator("p")).to_have_text(["이 사진은 열 수 없어요. 다른 사진을 골라 주세요"])
+    assert page.evaluate("window.live.size") == 0 and lab.photos == []
+
+
+def test_interrupted_drag_can_start_again(framed):
+    page = framed()
+    drag(page, (0.5, 0.5), (0.52, 0.5), release=False)
+    page.evaluate("""() => { const move = document.querySelector(".crop-move");  // 전화가 오는 것처럼 끊긴다
+        for (let id = 0; id < 50; id++) if (move.hasPointerCapture(id)) move.releasePointerCapture(id); }""")
+    page.mouse.move(5, 5)
+    held = frame(page)
+    page.mouse.move(100, 100)
+    near(frame(page), held)
+    page.mouse.up()
+    drag(page, (0.5, 0.5), (0.45, 0.5))
+    near(frame(page), [held[0] - 0.05, *held[1:2], held[2] - 0.05, held[3]])
 
 
 def test_retry_sends_the_same_crop(framed, lab):

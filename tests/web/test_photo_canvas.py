@@ -113,3 +113,24 @@ def test_not_a_photo(lab, name, args):
         try { await photo[name](new File(["글"], "a.jpg"), ...args); } catch (e) { return e.reason; }
     }""", [name, args])
     assert reason == "open"
+
+
+@pytest.mark.parametrize("side", [1024, 200])
+@pytest.mark.parametrize("turn", [1, 3, 6, 8])
+def test_crop_is_right_when_opened_by_img(lab, turn, side):
+    """createImageBitmap이 못 여는 사진은 <img>로 연다. webkit은 이때 원본 네모를 세우기 전 자리로 읽어, 네모 밖이 나갈 수 있었다."""
+    image = Image.new("RGB", (900, 1200), RED)
+    ImageDraw.Draw(image).rectangle((180, 300, 540, 480), GREEN)  # 네모 안만 초록
+    data, info = io.BytesIO(), Image.Exif()
+    info[0x0112] = turn
+    image.rotate({1: 0, 3: 180, 6: 90, 8: 270}[turn], expand=True).save(data, "JPEG", quality=95, exif=info)
+    out = lab.open().evaluate("""async ([data, side]) => {
+        window.createImageBitmap = () => Promise.reject(new Error("못 엶"));
+        const { cropPhoto } = await import("/js/photo.js");
+        const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], "가짜.jpg", { type: "image/jpeg" });
+        const blob = await cropPhoto(file, [0.22, 0.27, 0.58, 0.38], side);
+        return btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), (b) => String.fromCharCode(b)).join(""));
+    }""", [base64.b64encode(data.getvalue()).decode(), side])
+    made = Image.open(io.BytesIO(base64.b64decode(out))).convert("RGB")
+    assert abs(made.width / made.height - 324 / 132) < 0.05 and max(made.size) == min(324, side)
+    assert all(abs(v - want) < 25 for pair, want in zip(made.getextrema(), GREEN) for v in pair)
