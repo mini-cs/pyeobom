@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { displayQuestion, fitSize, minutesLeft, PhotoError, sendPhoto, typedQuestion, unlockTime } from "../../../public/js/photo.js";
+import { displayQuestion, fitSize, growBox, minutesLeft, PhotoError, scaleBox, sendPhoto, tapBox, typedQuestion, unlockTime } from "../../../public/js/photo.js";
 
 test("fitSize: 긴 변 1024, 비율 그대로, 작은 사진은 그대로", () => {
   assert.deepEqual(fitSize(4032, 3024), { width: 1024, height: 768 });
@@ -9,6 +9,28 @@ test("fitSize: 긴 변 1024, 비율 그대로, 작은 사진은 그대로", () =
   assert.deepEqual(fitSize(300, 200), { width: 300, height: 200 });
   assert.deepEqual(fitSize(20000, 5), { width: 1024, height: 1 });  // 0이 되지 않는다
   assert.deepEqual(fitSize(200, 100, 50), { width: 50, height: 25 });
+});
+
+test("growBox: 네모의 10%와 사진의 2% 가운데 큰 쪽만큼 넓히고 사진 밖은 잘라 낸다", () => {
+  const near = (box, wanted) => box.forEach((v, i) => assert.ok(Math.abs(v - wanted[i]) < 1e-9, `${box}`));
+  near(growBox([0.3, 0.4, 0.7, 0.6]), [0.26, 0.38, 0.74, 0.62]);  // 너비 0.4의 10%, 높이 0.2의 10%
+  near(growBox([0.5, 0.5, 0.6, 0.55]), [0.48, 0.48, 0.62, 0.57]);  // 작은 네모는 2%
+  near(growBox([0.01, 0, 1, 0.995]), [0, 0, 1, 1]);
+});
+
+test("tapBox: 누른 곳이 가운데, 너비 60% · 높이 40%, 세로 사진은 높이를 줄인다", () => {
+  const near = (box, wanted) => box.forEach((v, i) => assert.ok(Math.abs(v - wanted[i]) < 1e-9, `${box}`));
+  near(tapBox([0.5, 0.5], 4 / 3), [0.2, 0.3, 0.8, 0.7]);
+  near(tapBox([0.5, 0.5], 1), [0.2, 0.3, 0.8, 0.7]);
+  near(tapBox([0.5, 0.5], 3 / 4), [0.2, 0.35, 0.8, 0.65]);
+  near(tapBox([0.5, 0.5], 4 / 3, 160), [0.02, 0.18, 0.98, 0.82]);
+  near(tapBox([0.5, 0.5], 4 / 3, 40), [0.38, 0.42, 0.62, 0.58]);
+  near(tapBox([0, 0], 4 / 3), [0, 0, 0.6, 0.4]);  // 가장자리에서는 안쪽으로 밀어 크기를 지킨다
+  near(tapBox([1, 1], 4 / 3), [0.4, 0.6, 1, 1]);
+});
+
+test("scaleBox: 처음 크기의 20%씩, 40%에서 160%까지", () => {
+  assert.deepEqual([scaleBox(100, 1), scaleBox(100, -1), scaleBox(160, 1), scaleBox(40, -1), scaleBox(140, 1)], [120, 80, 160, 40, 160]);
 });
 
 test("displayQuestion: 코드와 문장", () => {

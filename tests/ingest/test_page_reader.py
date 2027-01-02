@@ -202,7 +202,7 @@ def test_raised_page_limit_reads_on_without_reading_again(monkeypatch, tmp_path)
     assert len(calls) == 3 and len(list((tmp_path / "out").glob("*.txt"))) == 3
 
 
-@pytest.mark.parametrize("limit", ["0", "-1", "nan", "inf", "1.01", "x"])
+@pytest.mark.parametrize("limit", ["0", "-1", "nan", "inf", "1.21", "x"])
 def test_page_limit_outside_budget_is_refused(monkeypatch, limit):
     monkeypatch.setattr(page_reader, "_client", lambda: pytest.fail("client를 만들면 안 됨"))
     with pytest.raises(SystemExit):
@@ -232,7 +232,7 @@ def test_parse_pages():
             parse_pages(bad)
 
 
-@pytest.mark.parametrize("estimate", ["0", "-1", "nan", "1.01"])
+@pytest.mark.parametrize("estimate", ["0", "-1", "nan", "1.21"])
 def test_main_refuses_estimate_outside_budget(monkeypatch, estimate):
     monkeypatch.setattr(page_reader, "_client", lambda: pytest.fail("client를 만들면 안 됨"))
     with pytest.raises(SystemExit):

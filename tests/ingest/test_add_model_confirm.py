@@ -16,7 +16,8 @@ from tests.ingest.db_rule import assert_no_ai_while_open
 
 MODEL = "washer-test-x1"
 SETTINGS = Settings(openai_api_key="", database_url="", openai_embed_model="text-embedding-3-large", openai_embed_dimensions=1536,
-                    openai_chat_model="gpt-6-luna", embed_dim=1536, rewrite_model="gpt-6-luna", reask_model="gpt-6-luna")  # 운영 그대로
+                    openai_chat_model="gpt-6-luna", embed_dim=1536, rewrite_model="gpt-6-luna", reask_model="gpt-6-luna",
+                    photo_model="gpt-6.1-terra", photo_kinds=("display",))  # 운영 그대로
 CHUNKS = [Chunk(1, "manual-test-x1", "manual", "테스트 설명서", "https://example.com/m", 3, "세탁조 청소는 통세척 코스로 해요.", 0.1),
           Chunk(2, "guide-test-x1", "guide", "테스트 가이드", "https://example.com/g", None, "4E가 뜨면 급수를 확인해요.", 0.2)]
 FOUND = json.dumps({"found": True, "answer": "통세척 코스로 청소해요.",

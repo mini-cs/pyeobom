@@ -103,6 +103,13 @@ def test_kind_not_enabled(client_for, reader):
     assert len(reader.calls) == 1
 
 
+def test_label_stays_off_with_production_kinds(client_for, reader):  # 운영은 표시창만 켬(결정 (325))
+    client = client_for(replace(ON, photo_kinds=("display",)))
+    assert error(post(client, "label")) == error(post(client, "label", WASHER)) == OFF_ERROR
+    assert reader.calls == []
+    assert post(client, "display", WASHER).status_code == 200
+
+
 def test_too_large_stops_reading_body(client_on, reader):
     pad = JPEG + bytes(MAX_BYTES - len(JPEG))
     assert post(client_on, "label", body=pad).status_code == 200  # 딱 2MB는 받는다

@@ -69,3 +69,10 @@ measure/photo_items.json text eol=lf
 measure/photo_confirm_items.json text eol=lf
 # v4.2 라벨의 크기와 요청문을 견준 사진 목록: SHA-256을 적어 두므로 줄 끝을 LF로
 measure/photo_label_size_items.json text eol=lf
+# v4.2 표시창 자리 찾기: 정답 자리는 채팅 Claude가 준 SHA-256과 대조하므로 줄 끝을 LF로
+measure/photo_find_items.json text eol=lf
+# v4.2 흐리게 줄이거나 자른 사진 목록: SHA-256을 적어 두므로 줄 끝을 LF로
+measure/photo_box_photos.json text eol=lf
+# v4.2 실제 세탁기 사진: 목록은 채팅 Claude가 준 SHA-256과 대조하고 자른 사진 목록은 SHA-256을 적어 두므로 줄 끝을 LF로
+measure/photo_real_items.json text eol=lf
+measure/photo_real_photos.json text eol=lf

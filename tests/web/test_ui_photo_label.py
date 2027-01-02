@@ -287,6 +287,8 @@ def test_photo_picked_before_the_lock_is_not_sent(lab, make_photo):
     with page.expect_file_chooser() as chooser:
         page.get_by_role("button", name="표시창 사진으로 묻기").click()
     chooser.value.set_files(make_photo())
+    page.locator(".crop-stage").click()
+    page.get_by_role("button", name="네모 안만 보내기").click()
     expect(page.locator("#photo-display-box .loading")).to_be_visible()
     page.evaluate("location.hash = '#category'")
     expect(card(page)).to_be_visible()
@@ -480,3 +482,16 @@ def test_nothing_is_stored(start):
     page = start(answer("matched", "WW90T3000KW", SAMSUNG))
     box(page, "WW90T3000KW 맞나요?").wait_for()
     assert page.evaluate("[localStorage.length, sessionStorage.length]") == [0, 0]
+
+
+def test_unread_label_photo_keeps_its_height(lab, make_photo):  # 세로로 긴 사진의 높이를 줄이는 것은 표시창에서만
+    page = lab.open()
+    page.evaluate("location.hash = '#category'")
+    card(page).click()
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="사진 찍기").click()
+    chooser.value.set_files(make_photo(900, 1800))
+    image = page.locator("#photo-label-box img")
+    expect(image).to_be_visible()
+    page.wait_for_function("document.querySelector('#photo-label-box img').complete")
+    assert abs(image.bounding_box()["height"] - 256) < 1

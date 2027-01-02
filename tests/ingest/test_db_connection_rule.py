@@ -93,7 +93,8 @@ def test_ingest_manual_checks_db_then_closes_before_embedding(monkeypatch):
         with connect():
             events.append("save")
         return {"doc_id": doc_id}
-    monkeypatch.setattr(config, "get_settings", lambda: replace(SETTINGS, rewrite_model="gpt-6-luna", reask_model="gpt-6-luna"))
+    monkeypatch.setattr(config, "get_settings", lambda: replace(SETTINGS, rewrite_model="gpt-6-luna", reask_model="gpt-6-luna",
+                                                                photo_model="gpt-6.1-terra", photo_kinds=("display",)))
     monkeypatch.setattr(add_model, "ingest_document", fake_ingest)
     add_model.ingest_manual("manual-lg-fx25", connect=event_connect(events, FakeConn(lambda sql, params: None)))
     assert events == ["open", "close", "ai", "open", "save", "close"]

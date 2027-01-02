@@ -1763,27 +1763,53 @@ def term_button(page, term_with_ro):
     return page.get_by_role("button", name=f"{term_with_ro} 찾기", exact=True)
 
 
+# 공개 설정의 응답을 앱이 처리한 횟수를 센다(setTimeout은 앱의 then · catch가 끝난 뒤에 돈다)
+COUNT_CONFIG = """(() => { const real = window.fetch; window.configDone = 0;
+  window.fetch = (...args) => { const res = real(...args);
+    if (String(args[0]).includes("public-config")) res.finally(() => setTimeout(() => { window.configDone += 1; })).catch(() => {});
+    return res; }; })()"""
+
+
+def wait_config(page, times):
+    page.wait_for_function("(n) => window.configDone === n", arg=times)
+
+
 @pytest.mark.parametrize("reask", [lambda: Reask(on=False), lambda: Reask(on=True, config_status=503)], ids=["off", "503"])
 def test_reask_off_no_terms_request(open_page, reask):
     r = reask()
-    page, _ = open_missed(open_page, r)
-    wait_until(page, lambda: r.config_hits == (2 if r.config_status == 503 else 1))   # 받지 못한 것은 기억하지 않아 다시 받는다
-    page.wait_for_load_state("networkidle")
-    assert r.calls == []
+    page, _ = open_page(ask=pick_reply, with_asks=True, reask=r, init=COUNT_CONFIG)
+    open_chat(page, "washer-lg-fx25")
+    wait_config(page, 1)   # 첫 응답이 답보다 늦으면 되묻기가 같은 요청을 함께 써서 횟수가 달라진다(아래 테스트)
+    send(page, "가짜 질문")
+    wait_turns(page, 1)
+    failed = r.config_status == 503
+    wait_config(page, 2 if failed else 1)
+    assert r.config_hits == (2 if failed else 1) and r.calls == []   # 받지 못한 것은 기억하지 않아 다시 받는다
     expect(page.locator(".reask")).to_have_count(0)
     body = page.locator(".turn .answer-body")
     assert body.evaluate("(b) => [...b.children].map((c) => c.tagName + '.' + c.className)") == ["P.answer", "A.doc-link"]   # 지금과 같은 두 줄
     send(page, "가짜 질문 2")
     wait_turns(page, 2)
-    page.wait_for_load_state("networkidle")
-    assert r.config_hits == (3 if r.config_status == 503 else 1) and r.calls == []   # 공개 설정은 한 번 받고 기억한다. 못 받으면 쓸 때마다 다시
+    wait_config(page, 3 if failed else 1)
+    assert r.config_hits == (3 if failed else 1) and r.calls == []   # 공개 설정은 한 번 받고 기억한다. 못 받으면 쓸 때마다 다시
+
+
+def test_late_config_failure_means_no_reask(open_page):   # 첫 응답이 답보다 늦게 실패하면 되묻기도 그 요청을 함께 쓰고 꺼진 것으로 본다
+    r, held = Reask(on=True, terms=WORDS), []
+    r.config = lambda route: held.append(route)   # 붙잡아 둔다
+    page, _ = open_missed(open_page, r, init=COUNT_CONFIG)
+    assert len(held) == 1 and page.evaluate("window.configDone") == 0
+    held[0].fulfill(status=503, json={})
+    wait_config(page, 1)
+    assert len(held) == 1 and r.calls == []
+    expect(page.locator(".reask")).to_have_count(0)
 
 
 def test_reask_comes_back_after_config_failed_once(open_page):   # 대화를 열 때 한 번 못 받아도 되묻기가 꺼진 채 남지 않는다
     r = Reask(on=True, terms=WORDS, config_status=503)
-    page, _ = open_page(ask=pick_reply, with_asks=True, reask=r)
+    page, _ = open_page(ask=pick_reply, with_asks=True, reask=r, init=COUNT_CONFIG)
     open_chat(page, "washer-lg-fx25")
-    wait_until(page, lambda: r.config_hits == 1)
+    wait_config(page, 1)
     r.config_status = 200
     send(page, "가짜 질문")
     expect(page.get_by_role("group", name=ASK_LINE)).to_be_visible()

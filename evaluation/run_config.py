@@ -24,9 +24,13 @@ PRODUCTION = {
     "reask_model": "gpt-6-luna",  # 되묻기 반영 2026-12-27(결정기록 049, v4.1). 반영 전은 꺼짐(빈칸)
     "reask_reasoning_effort": "low",
     "reask_max_output_tokens": 1000,
+    "photo_model": "gpt-6.1-terra",  # 표시창 사진 반영 2027-01-02(결정기록 053, v4.2). 반영 전은 꺼짐(빈칸)
+    "photo_kinds": ("display",),  # 라벨은 꺼짐
+    "photo_reasoning_effort": "low",
+    "photo_max_output_tokens": 1000,
     "search_bundle": None,  # 미리보기 전용 실험 조각(v2.2): 운영·로컬은 언제나 None
 }
-RECORDED = list(PRODUCTION) + ["max_output_tokens", "rewrite_timeout_s", "max_question_len", "refine_timeout_s", "reask_timeout_s"]
+RECORDED = list(PRODUCTION) + ["max_output_tokens", "rewrite_timeout_s", "max_question_len", "refine_timeout_s", "reask_timeout_s", "photo_timeout_s"]
 
 
 def run_settings(settings) -> dict:

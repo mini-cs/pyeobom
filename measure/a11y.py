@@ -90,6 +90,8 @@ STATES = {
     "photo-display-locked": ["chat", "photo-display:read", "photo-ask"],
     "photo-display-locked-why": ["chat", "photo-display:read", "photo-ask", "photo-why"],
     "photo-display-unlocked": ["chat", "photo-clock", "photo-display:read", "photo-unlock"],
+    "photo-display-crop": ["chat", "photo-display:crop"],
+    "photo-display-framed": ["chat", "photo-display:framed"],
 }
 PHOTO_LIMITED = {"photo-label-busy", "photo-label-locked", "photo-label-unlocked",
                  "photo-display-busy", "photo-display-locked", "photo-display-locked-why", "photo-display-unlocked"}
@@ -281,7 +283,11 @@ def _prepare(page, base, steps, replies):
             page.locator(f"#{action}-open").wait_for()
             if arg:
                 page.set_input_files(f"#{action}-file", {**_photo(), "buffer": b"broken"} if arg == "broken" else _photo())
-                page.locator(f"#{action}-box " + (".loading" if arg == "hold" else ".photo-actions")).wait_for()
+                if action == "photo-display" and arg != "crop":
+                    page.locator(".crop-stage").click()
+                    if arg != "framed":
+                        page.get_by_role("button", name="네모 안만 보내기").click()
+                page.locator(f"#{action}-box " + ({"hold": ".loading", "crop": ".crop-stage", "framed": ".crop"}.get(arg, ".photo-actions"))).wait_for()
             if arg == "hold" and action == "photo-display":
                 page.locator("#photo-display-box img").wait_for()
         elif action == "photo-edit":

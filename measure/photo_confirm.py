@@ -192,10 +192,10 @@ def read(kind: str, estimate_usd: float | None) -> None:
     read_photos(kind, paths, OUT / f"{kind}.jsonl")
 
 
-def read_photos(kind: str, paths: dict, path: Path, total_usd: float = float("inf")) -> None:
+def read_photos(kind: str, paths: dict, path: Path, total_usd: float = float("inf"), first_usd: float = PHOTO_LIMITS[SMALL_TOOL]) -> None:
     """사진 {번호: 자리}를 한 장에 한 번 읽어 path에 한 줄씩 덧붙인다. 첫 사진의 값이나 모두의 값(total_usd)이 넘으면 멈춘다."""
     load_env()
-    client, limit = _client(SMALL_TOOL), PHOTO_LIMITS[SMALL_TOOL]
+    client, limit = _client(SMALL_TOOL), first_usd
     try:
         for fails in (0, 1):  # 두 번째는 앞에서 실패한 사진만(비교 때와 같음)
             done, failed = final_rows(read_rows(path)), Counter(r["id"] for r in read_rows(path) if "failed" in r)

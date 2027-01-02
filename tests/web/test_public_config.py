@@ -58,6 +58,7 @@ def test_public_config_has_reask_only_when_on(client, monkeypatch):
 
 @pytest.mark.parametrize("model,kinds,photo", [
     ("gpt-6.1-terra", "label,display", ["label", "display"]), ("gpt-6.1-terra", "label", ["label"]),
+    ("gpt-6.1-terra", "display", ["display"]),
     ("gpt-6.1-terra", "", None), ("", "label,display", None)])
 def test_public_config_has_photo_kinds_only_when_on(client, monkeypatch, model, kinds, photo):  # 사진으로 묻기(v4.2)
     monkeypatch.setenv("PHOTO_MODEL", model)

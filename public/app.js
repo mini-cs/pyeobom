@@ -6,7 +6,7 @@ import { wheelToScroll } from "./js/wheel.js";
 import { docLinks, evidenceLabel, groupCitations, offerText, warnings } from "./js/evidence.js";
 import { parentHash } from "./js/nav.js";
 import { mergePicked, replaceTurn, ro, searchedQuestion, withRo } from "./js/reask.js";
-import { BUSY, displayQuestion, LABEL_MAX_SIDE, minutesLeft, PhotoError, sendPhoto, shrinkPhoto, typedQuestion } from "./js/photo.js";
+import { BUSY, cropPhoto, displayQuestion, LABEL_MAX_SIDE, minutesLeft, PhotoError, scaleBox, sendPhoto, shrinkPhoto, tapBox, typedQuestion } from "./js/photo.js";
 import {
   findExistingModel, hasSavedLogin, LOGIN_REQUIRED, requestErrorMessage, requestRow, requestView, sortRequests, summarizeRequests,
   UNAVAILABLE, validateRequest,
@@ -233,6 +233,8 @@ const PHOTO = {
   read: "이렇게 읽었어요", unlisted: "설명서 목록에 없는 글자예요", unreadable: "글자를 읽지 못했어요",
   edit: "고치기", write: "직접 적기", editTitle: "읽은 글자 고치기", field: "표시창에 보이는 글자", blank: "글자를 적어 주세요",
   rule: "사진은 10분에 5번까지 읽을 수 있어요", unlocked: "이제 사진을 읽을 수 있어요",
+  tap: "사진에서 표시창을 한 번 눌러 주세요", tapNote: "누른 곳 둘레만 AI에 보내요", send: "네모 안만 보내기",
+  framed: "표시창이 네모 안에 있나요?", framedNote: "아니면 표시창을 다시 눌러 주세요",
 };
 const PHOTO_WAIT_MS = 30_000;  // 서버의 읽기 제한 15초에 느린 휴대폰 인터넷으로 올리는 시간을 더함
 
@@ -303,10 +305,8 @@ function limitBox(area, manual, again) {
   return box;
 }
 
-// 줄여서 보내고 답을 받는다. stop.abort()면 멈춘다. onShrunk에는 보낼 사진을 준다. 잠긴 동안에는 보내지 않는다
-async function readPhoto(file, stop, options, onShrunk = () => {}) {
-  const blob = await shrinkPhoto(file, options.kind === "label" ? LABEL_MAX_SIDE : undefined);
-  onShrunk(blob);
+// 줄이거나 자른 사진을 보내고 답을 받는다. stop.abort()면 멈춘다. 잠긴 동안에는 보내지 않는다
+async function readPhoto(blob, stop, options) {
   if (photoLocked()) throw new PhotoError("busy");
   const timer = setTimeout(() => stop.abort(), PHOTO_WAIT_MS);
   try {
@@ -362,7 +362,7 @@ function photoBox(title, ...content) {
   return box;
 }
 
-// 줄여서 보낸 그 사진. 상자를 버릴 때 주소를 풀어 준다. 사진이 그려져 상자가 커진 뒤에 자리를 다시 맞춘다(입력창에 가리지 않게)
+// 보낸 그 사진. 상자를 버릴 때 주소를 풀어 준다. 사진이 그려져 상자가 커진 뒤에 자리를 다시 맞춘다(입력창에 가리지 않게)
 function photoThumb(blob, slot) {
   const img = el("img", "photo-thumb");
   img.alt = "고른 사진";
@@ -378,6 +378,55 @@ function photoRow(img, ...text) {
   side.append(...text);
   row.append(side);
   return row;
+}
+
+// 한 번 누르면 그 둘레에 네모가 놓이는 사진. 키보드로는 Enter · Space로 가운데에 놓고 화살표로 옮긴다. 네모가 바뀔 때마다 changed를 부른다.
+// box()는 지금 네모([왼쪽, 위, 오른쪽, 아래], 0 ~ 1), sizes는 크기 버튼 줄. 돌려준 img의 주소는 부른 쪽이 풀어 준다
+async function cropFrame(blob, changed) {
+  const img = el("img");
+  img.alt = "고른 사진";
+  img.src = URL.createObjectURL(blob);
+  try {
+    await img.decode();
+  } catch (e) {
+    URL.revokeObjectURL(img.src);
+    throw e;
+  }
+  const ratio = img.naturalWidth / img.naturalHeight;
+  const stage = el("button", "crop-stage");
+  stage.type = "button";
+  stage.style.setProperty("--ratio", ratio);
+  const crop = el("span", "crop");
+  crop.hidden = true;
+  stage.append(img, crop);
+  let at = null;  // 누른 곳
+  let percent = 100;
+  let box = null;
+  const sizes = el("div", "photo-actions crop-sizes");
+  sizes.hidden = true;
+  const buttons = [["작게", -1], ["크게", 1]].map(([name, step]) => [photoButton(name, () => { percent = scaleBox(percent, step); draw(); }), step]);
+  sizes.append(el("span", "photo-note", "네모 크기"), ...buttons.map(([button]) => button));
+  const draw = () => {
+    box = tapBox(at, ratio, percent);
+    ["left", "top", "right", "bottom"].forEach((side, i) => crop.style.setProperty(side, `${(i < 2 ? box[i] : 1 - box[i]) * 100}%`));
+    for (const [button, step] of buttons) button.setAttribute("aria-disabled", scaleBox(percent, step) === percent);
+    crop.hidden = sizes.hidden = false;
+    changed();
+  };
+  stage.addEventListener("click", (e) => {
+    if (!e.detail && box) return;  // 키보드(detail 0)로는 이미 놓은 네모를 되돌리지 않는다
+    const photo = img.getBoundingClientRect();
+    at = e.detail ? [(e.clientX - photo.left) / photo.width, (e.clientY - photo.top) / photo.height] : [0.5, 0.5];
+    draw();
+  });
+  stage.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0], ArrowUp: [0, -0.05], ArrowDown: [0, 0.05] }[e.key];
+    if (!step || !box) return;
+    e.preventDefault();  // 화면이 함께 밀리지 않게
+    at = [(box[0] + box[2]) / 2 + step[0], (box[1] + box[3]) / 2 + step[1]];
+    draw();
+  });
+  return { stage, sizes, img, box: () => box };
 }
 
 // 그 자리에 있던 포커스만 상자로 옮긴다(제목이 읽힌다). 그사이 다른 곳을 쓰고 있으면 옮기지 않고 알림 칸으로만 알린다
@@ -468,7 +517,8 @@ async function readLabel(file) {
   let error = null;
   let sent = null;
   try {
-    result = await readPhoto(file, stop, { kind: "label" }, (blob) => { sent = blob; });
+    sent = await shrinkPhoto(file, LABEL_MAX_SIDE);
+    result = await readPhoto(sent, stop, { kind: "label" });
   } catch (e) {
     error = e;
   }
@@ -490,7 +540,7 @@ label.file.addEventListener("change", () => { if (label.file.files[0]) readLabel
 // 표시창 사진으로 묻기(설계 5-3): 대화 아래 상자 하나. 대화를 바꾸거나 질문을 보내면 버린다
 const display = { file: $("photo-display-file"), slot: $("photo-display-box"), why: $("photo-limit-note") };
 const CAMERA_NAME = ui.camera.getAttribute("aria-label");
-let shot = null;  // 지금 상자의 { stop, img(고른 사진) }. 바뀌었으면 늦게 온 답을 버린다
+let shot = null;  // 지금 상자의 { stop, img(보이는 사진) }. 바뀌었으면 늦게 온 답을 버린다
 
 async function showCamera(model) {
   const washer = model.appliance === "washer";  // 에어컨 표시부에는 글자가 없다
@@ -565,35 +615,86 @@ function editShot(text) {
   input.focus();
 }
 
-async function readDisplay(file) {
+// 보내기 전에 사진을 보여 주고 표시창을 한 번 누르게 한다(사용자 결정 (327) · (331)). 버튼을 누르기 전에는 아무것도 보내지 않는다
+async function frameDisplay(file) {
   clearShot();
   const mine = shot = { stop: new AbortController(), img: null };
-  const drawLoading = () => display.slot.replaceChildren(photoBox(PHOTO.loading, photoRow(mine.img, photoLoading())));
-  drawLoading();
-  display.slot.hidden = false;
-  display.slot.scrollIntoView({ block: "nearest" });
-  ui.suggestions.hidden = true;
-  ui.status.textContent = PHOTO.loading;
-  let result = null;
+  const title = el("p", "reask-title", PHOTO.tap);
+  const note = Object.assign(el("p", "photo-note", PHOTO.tapNote), { id: "photo-display-note" });
+  const send = photoButton(PHOTO.send, () => cropDisplay(file, frame.box()), true);
+  send.disabled = true;
+  let frame = null;
   let error = null;
   try {
-    result = await readPhoto(file, mine.stop, { kind: "display", modelId: chat.model.id }, (blob) => {
-      if (shot !== mine) return;
-      mine.img = photoThumb(blob, display.slot);
-      drawLoading();
+    frame = await cropFrame(await shrinkPhoto(file), () => {
+      if (!send.disabled) return;  // 글은 네모가 처음 놓일 때만 바꾸고 한 번 알린다
+      send.disabled = false;
+      title.textContent = ui.status.textContent = PHOTO.framed;
+      note.textContent = PHOTO.framedNote;
+      box.setAttribute("aria-label", PHOTO.framed);
+      box.scrollIntoView({ block: "nearest" });
     });
   } catch (e) {
     error = e;
   }
+  if (shot !== mine) {
+    if (frame) URL.revokeObjectURL(frame.img.src);
+    return;
+  }
+  display.slot.hidden = false;
+  ui.suggestions.hidden = true;
+  if (error) return showShotFailure(error instanceof PhotoError ? error.message : new PhotoError("open").message, retakeShot());
+  mine.img = frame.img;
+  const box = photoBox(PHOTO.tap, title, frame.stage, note, frame.sizes, photoActions(retakeShot(), send));
+  box.setAttribute("aria-describedby", note.id);
+  placeShot(box);
+}
+
+// 자른 사진만 남기고 원본의 주소는 풀어 준다
+async function cropDisplay(file, box) {
+  const mine = shot;
+  URL.revokeObjectURL(mine.img.src);
+  mine.img = null;
+  drawReading();
+  let blob = null;
+  try {
+    blob = await cropPhoto(file, box);
+  } catch (e) {
+    if (shot === mine) showShotFailure(e.message, retakeShot());
+    return;
+  }
+  if (shot !== mine) return;
+  mine.img = photoThumb(blob, display.slot);
+  readDisplay(blob);
+}
+
+function drawReading() {
+  display.slot.replaceChildren(photoBox(PHOTO.loading, photoRow(shot.img, photoLoading())));
+  display.slot.scrollIntoView({ block: "nearest" });
+  ui.status.textContent = PHOTO.loading;
+}
+
+// blob은 네모 안만 자른 사진. 다시 시도도 이 사진을 그대로 보낸다
+async function readDisplay(blob) {
+  const mine = shot;
+  mine.stop = new AbortController();
+  drawReading();
+  let result = null;
+  let error = null;
+  try {
+    result = await readPhoto(blob, mine.stop, { kind: "display", modelId: chat.model.id });
+  } catch (e) {
+    error = e;
+  }
   if (shot !== mine) return;  // 그사이 대화를 바꿨거나 질문을 보냈으면 버린다
-  if (error?.reason === "busy") placeShot(limitBox(display, photoButton(PHOTO.write, () => editShot("")), () => readDisplay(file)));
-  else if (error) showShotFailure(error.message, error.reason === "open" ? retakeShot() : photoButton(PHOTO.retry, () => readDisplay(file)));
+  if (error?.reason === "busy") placeShot(limitBox(display, photoButton(PHOTO.write, () => editShot("")), () => readDisplay(blob)));
+  else if (error) showShotFailure(error.message, error.reason === "open" ? retakeShot() : photoButton(PHOTO.retry, () => readDisplay(blob)));
   else if (result.status === "unreadable") showShotFailure(PHOTO.unreadable, retakeShot());
   else showRead(result);
 }
 
 ui.camera.addEventListener("click", () => openPicker(display.file));
-display.file.addEventListener("change", () => { if (display.file.files[0]) readDisplay(display.file.files[0]); });
+display.file.addEventListener("change", () => { if (display.file.files[0]) frameDisplay(display.file.files[0]); });
 
 // ── 모델 카드 ──
 function renderModelCards(appliance, models) {
