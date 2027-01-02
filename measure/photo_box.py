@@ -168,11 +168,11 @@ def _committed_report() -> str:
     return pc._git("show", f"HEAD:{pc.REPORT.relative_to(pc.ROOT).as_posix()}")
 
 
-def _limit(mark: str) -> float:
+def _limit(mark: str, rule: str = RULE) -> float:
     """커밋된 리포트에 규칙과 장부 줄이 있을 때 그 줄의 예상 값."""
     report = _committed_report()
     line = next((ln for ln in report.splitlines() if ln.startswith(mark)), None)
-    if RULE not in report or line is None:
+    if rule not in report or line is None:
         raise SystemExit(f"규칙이나 장부 {mark} 줄이 커밋된 {pc.REPORT.name}에 없어 부르지 않음")
     limit = float(line.split("|")[3])
     if not check_budget([], limit, cap_usd=CAP_USD):
@@ -217,12 +217,16 @@ def read(set_: str, tool: str) -> None:
 
 
 # ── 세기 ──
-def grow(boxes: list) -> list[list[float]]:
-    """화면이 쓰는 growBox(public/js/photo.js)를 node에서 그대로 부른다."""
-    code = 'import { growBox } from "./public/js/photo.js"; let s = ""; for await (const c of process.stdin) s += c; console.log(JSON.stringify(JSON.parse(s).map(growBox)));'
-    done = subprocess.run(["node", "--input-type=module", "-e", code], cwd=Path(__file__).parents[1], input=json.dumps(boxes),
+def run_js(name: str, calls: list[list]) -> list:
+    """public/js/photo.js의 함수 하나를 node에서 그대로 부른다. calls는 부를 때마다의 값들."""
+    code = f'import {{ {name} }} from "./public/js/photo.js"; let s = ""; for await (const c of process.stdin) s += c; console.log(JSON.stringify(JSON.parse(s).map((a) => {name}(...a))));'
+    done = subprocess.run(["node", "--input-type=module", "-e", code], cwd=Path(__file__).parents[1], input=json.dumps(calls),
                           capture_output=True, encoding="utf-8", check=True)
     return json.loads(done.stdout)
+
+
+def grow(boxes: list) -> list[list[float]]:
+    return run_js("growBox", [[box] for box in boxes])
 
 
 def judge(item: dict, box: list | None) -> str:
