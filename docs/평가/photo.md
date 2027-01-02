@@ -1740,3 +1740,7 @@
 
 - `python -m measure.photo_real prepare`(커밋 `cd51292`)로 24장을 잘랐다. chromium 156.0.8078.4, 네모 · 크기 · 해시의 목록 `measure/photo_real_photos.json`의 SHA-256은 `f1f8a5d83c0e6181fbead69fde6087a7f9dddb13227149463d8e46aad9ffff07`이다.
 - 자른 24장을 모아 본 그림 `measure/out/photo_read/real/sheet-crop.jpg`(git 밖, SHA-256 `58a8c7389f9e9f3b428b2ee6328ab2e8c0e3f37cf598eabf7c218a63b4e66928`)에서 24장 모두 표시창이 네모 안에 있다. 104번은 표시창이 사진의 오른쪽 끝에 있어 네모도 사진의 끝까지다.
+
+### 세기 전에 적는 실제 세탁기 사진의 결과 파일 (2027-01-02)
+
+커밋 `70c8b94`, 12:21:30 ~ 12:22:23에 24장을 한 번씩 불렀다. 실패와 시간 초과가 없어 다시 부른 것도 없다. 비용 0.0198760달러. 파일 `measure/out/photo_read/real/read.jsonl`(git 밖)의 SHA-256은 `4f081293d8ffb624d5773dde67465a28b1526fdb74fcc9d3771af3c11af39b41`이다.
